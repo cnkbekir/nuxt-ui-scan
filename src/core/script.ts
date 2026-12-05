@@ -1,0 +1,132 @@
+import { parse, type ParserPlugin } from '@babel/parser';
+import type { CallExpression, File as BabelFile, Node } from '@babel/types';
+import type { ParsedFile, ScriptBlock } from '../types/context.js';
+
+const SKIP_KEYS = new Set(['loc', 'start', 'end', 'leadingComments', 'trailingComments', 'innerComments', 'extra', 'range']);
+
+/** Parses (and caches) the Babel AST of a script block. Returns null on failure. */
+export function getScriptAst(block: ScriptBlock): BabelFile | null {
+  if (block.ast !== undefined) return block.ast;
+  const plugins: ParserPlugin[] = [];
+  if (block.lang === 'ts' || block.lang === 'tsx') plugins.push('typescript');
+  if (block.lang === 'tsx' || block.lang === 'jsx') plugins.push('jsx');
+  plugins.push('decorators-legacy', 'topLevelAwait' as ParserPlugin);
+  try {
+    block.ast = parse(block.content, {
+      sourceType: 'module',
+      startLine: block.startLine,
+      errorRecovery: true,
+      allowReturnOutsideFunction: true,
+      allowAwaitOutsideFunction: true,
+      plugins,
+    });
+  } catch {
+    block.ast = null;
+  }
+  return block.ast;
+}
+
+export type NodeVisitor = (node: Node, ancestors: Node[]) => void;
+
+/** Depth-first walk over every Babel node. */
+export function walkAst(root: Node, visit: NodeVisitor): void {
+  const stack: Array<{ node: Node; ancestors: Node[] }> = [{ node: root, ancestors: [] }];
+  while (stack.length > 0) {
+    const { node, ancestors } = stack.pop()!;
+    visit(node, ancestors);
+    const childAncestors = [...ancestors, node];
+    const keys = Object.keys(node);
+    for (let k = keys.length - 1; k >= 0; k--) {
+      const key = keys[k];
+      if (SKIP_KEYS.has(key)) continue;
+      const value = (node as any)[key];
+      if (Array.isArray(value)) {
+        for (let i = value.length - 1; i >= 0; i--) {
+          const v = value[i];
+          if (v && typeof v.type === 'string') stack.push({ node: v, ancestors: childAncestors });
+        }
+      } else if (value && typeof value.type === 'string') {
+        stack.push({ node: value, ancestors: childAncestors });
+      }
+    }
+  }
+}
+
+/** `foo` -> "foo", `a.b` -> "a.b", `a.b.c` -> "a.b.c". Undefined for computed callees. */
+export function calleeName(call: CallExpression): string | undefined {
+  return memberName(call.callee as Node);
+}
+
+export function memberName(node: Node): string | undefined {
+  if (node.type === 'Identifier') return node.name;
+  if (node.type === 'MemberExpression' || node.type === 'OptionalMemberExpression') {
+    if (node.computed) return undefined;
+    const obj = memberName(node.object as Node);
+    const prop = node.property.type === 'Identifier' ? node.property.name : undefined;
+    return obj && prop ? `${obj}.${prop}` : undefined;
+  }
+  if (node.type === 'ThisExpression') return 'this';
+  return undefined;
+}
+
+export interface CallMatch {
+  file: ParsedFile;
+  block: ScriptBlock;
+  call: CallExpression;
+  ancestors: Node[];
+  name: string;
+}
+
+/** Finds every call whose callee name satisfies the predicate, across all script blocks of the files. */
+export function findCalls(files: ParsedFile[], predicate: (name: string) => boolean): CallMatch[] {
+  const out: CallMatch[] = [];
+  for (const file of files) {
+    for (const block of file.scripts) {
+      const ast = getScriptAst(block);
+      if (!ast) continue;
+      walkAst(ast, (node, ancestors) => {
+        if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') return;
+        const name = calleeName(node as CallExpression);
+        if (name && predicate(name)) out.push({ file, block, call: node as CallExpression, ancestors, name });
+      });
+    }
+  }
+  return out;
+}
+
+/** Source text of a node within its block, collapsed and truncated. */
+export function nodeSource(block: ScriptBlock, node: Node, max = 160): string {
+  if (node.start == null || node.end == null) return '';
+  const src = block.content.slice(node.start, node.end).replace(/\s+/g, ' ').trim();
+  return src.length > max ? `${src.slice(0, max - 1)}…` : src;
+}
+
+/** Names of all `async` functions (declarations, arrow/function expressions assigned to variables, object methods). */
+export function asyncFunctionNames(file: ParsedFile): Set<string> {
+  const names = new Set<string>();
+  for (const block of file.scripts) {
+    const ast = getScriptAst(block);
+    if (!ast) continue;
+    walkAst(ast, (node) => {
+      if (node.type === 'FunctionDeclaration' && node.async && node.id) names.add(node.id.name);
+      if (
+        node.type === 'VariableDeclarator' &&
+        node.id.type === 'Identifier' &&
+        node.init &&
+        (node.init.type === 'ArrowFunctionExpression' || node.init.type === 'FunctionExpression') &&
+        node.init.async
+      ) {
+        names.add(node.id.name);
+      }
+      if ((node.type === 'ObjectMethod' || node.type === 'ClassMethod') && node.async && node.key.type === 'Identifier') {
+        names.add(node.key.name);
+      }
+    });
+  }
+  return names;
+}
+
+/** Concatenated script source of a file (all blocks). */
+export function scriptSource(file: ParsedFile): string {
+  return file.scripts.map((b) => b.content).join('\n');
+}

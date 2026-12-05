@@ -1,61 +1,43 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import { classText, findElements, templateFiles } from '../../core/template.js';
+import { elementViolation, notApplicable, result } from '../helpers.js';
+
+const ID = 'A11Y_006';
+
+const REMOVES_OUTLINE = /(^|[\s'"`:])(outline-none|outline-0|outline-hidden)(?=$|[\s'"`])/;
+const RESTORES_FOCUS = /(focus-visible:|focus:ring|focus:outline-(?!none|0|hidden)|focus:border|focus:shadow|focus-within:|focus:bg-|focus:underline)/;
 
 export const focusVisiblePresentRule: Rule = {
-  id: 'A11Y_006',
-  name: 'Focus Indicator Configured',
+  id: ID,
+  name: 'Focus Indicator Not Removed',
   category: 'accessibility',
+  kind: 'check',
   weight: 8,
-  description: 'Checks for focus-visible CSS styles or Nuxt UI focus ring configuration.',
+  description: 'Elements that remove the outline (outline-none) must provide a replacement focus style (focus-visible:ring-*, etc.).',
   check: (ctx: AuditContext): RuleResult => {
+    const files = templateFiles(ctx.vueFiles);
+    if (files.length === 0) return notApplicable(ID);
     const violations: RuleViolation[] = [];
 
-    const focusPattern = /(?:focus-visible|focus:ring|:focus-visible|outline-|focus-ring)/i;
-    const nuxtUiPattern = /<(?:UButton|u-button|UInput|u-input|USelect|u-select|UTextarea|u-textarea|UCheckbox|u-checkbox|URadio|u-radio|UForm|u-form)\b/;
-
-    const hasGlobalFocusStyle = ctx.files.some((f) => focusPattern.test(f.content));
-    const usesNuxtUiInteractive = ctx.vueFiles.some((f) => f.templateAst && nuxtUiPattern.test(f.templateAst));
-
-    const hasBuiltInOrGlobalFocus = hasGlobalFocusStyle || usesNuxtUiInteractive;
-
-    const rawInteractiveRegex = /<(?:button|a\s+[^>]*href|input|textarea|select)\b([^>]*)>/gi;
-
-    for (const file of ctx.vueFiles) {
-      if (!file.templateAst) continue;
-
-      let match: RegExpExecArray | null;
-      while ((match = rawInteractiveRegex.exec(file.templateAst)) !== null) {
-        const attributes = match[1];
-        const hasLocalFocusStyle = focusPattern.test(attributes) || attributes.includes('focus:');
-
-        if (!hasLocalFocusStyle && !hasBuiltInOrGlobalFocus) {
-          const lines = file.templateAst.substring(0, match.index).split('\n');
-          const line = lines.length;
-
-          violations.push({
-            filePath: file.filePath,
-            line,
-            evidence: match[0],
-            fixSuggestion: 'Add visible focus ring styles (e.g., focus-visible:ring-2 focus:outline-none) or use Nuxt UI components with built-in focus indicators.'
-          });
-        }
+    for (const file of files) {
+      const offenders = findElements(file.templateAst, (el, ancestors) => {
+        const cls = classText(el);
+        if (!REMOVES_OUTLINE.test(cls) || RESTORES_FOCUS.test(cls)) return false;
+        // A wrapper with focus-within:* styles provides the indicator (common for search fields).
+        return !ancestors.some((a) => /focus-within:/.test(classText(a)));
+      });
+      for (const { el } of offenders) {
+        violations.push(
+          elementViolation(
+            file,
+            el,
+            'Keyboard users lose track of focus. Pair outline-none with a visible style, e.g. focus-visible:ring-2 focus-visible:ring-primary.'
+          )
+        );
       }
     }
 
-    if (!hasBuiltInOrGlobalFocus && violations.length === 0 && ctx.vueFiles.length > 0) {
-      const targetFile = ctx.vueFiles[0];
-      violations.push({
-        filePath: targetFile.filePath,
-        evidence: 'No focus-visible CSS styles, focus:ring utilities, or Nuxt UI components found in project files.',
-        fixSuggestion: 'Configure focus-visible indicator styles or use Nuxt UI components to support clear keyboard focus indicators.'
-      });
-    }
-
-    return {
-      ruleId: 'A11Y_006',
-      passed: violations.length === 0,
-      confidence: 'medium',
-      violations
-    };
-  }
+    return result(ID, violations, 'high');
+  },
 };

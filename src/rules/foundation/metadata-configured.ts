@@ -1,52 +1,34 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult } from '../../types/rule.js';
+import { pass, projectViolation, result, rootComponentPath } from '../helpers.js';
+
+const ID = 'FOUNDATION_006';
 
 export const metadataConfiguredRule: Rule = {
-  id: 'FOUNDATION_006',
-  name: 'Metadata Configured',
+  id: ID,
+  name: 'Page Metadata Configured',
   category: 'foundation',
+  kind: 'check',
   weight: 8,
-  description: 'Checks for proper metadata configuration using useHead, useSeoMeta, or nuxt.config app.head.',
+  description: 'Pages need a title/description via useHead, useSeoMeta, nuxt.config app.head, or an index.html <title>.',
   check: (ctx: AuditContext): RuleResult => {
-    const hasMetadataInFiles = [...ctx.vueFiles, ...ctx.tsFiles].some(f =>
-      f.content.includes('useHead') || f.content.includes('useSeoMeta')
+    const usesHead = [...ctx.vueFiles, ...ctx.tsFiles].some((f) =>
+      f.scripts.some((b) => /\buse(Head|SeoMeta|ServerSeoMeta|ServerHead)\s*\(/.test(b.content))
     );
+    if (usesHead) return pass(ID);
 
-    const nuxtConfigFile = ctx.tsFiles.find(f =>
-      f.relativePath.toLowerCase().includes('nuxt.config')
-    ) || ctx.files.find(f =>
-      f.relativePath.toLowerCase().includes('nuxt.config')
-    );
+    const nuxtConfig = ctx.tsFiles.find((f) => /^nuxt\.config\./.test(f.relativePath));
+    if (nuxtConfig && /head\s*:\s*\{[\s\S]*?title\s*:/.test(nuxtConfig.content)) return pass(ID);
 
-    const hasMetadataInNuxtConfig = nuxtConfigFile ? (
-      /app\s*:\s*\{[\s\S]*?head\s*:/m.test(nuxtConfigFile.content) ||
-      (nuxtConfigFile.content.includes('app:') && nuxtConfigFile.content.includes('head:')) ||
-      nuxtConfigFile.content.includes('useHead') ||
-      nuxtConfigFile.content.includes('useSeoMeta')
-    ) : false;
+    const indexHtml = ctx.files.find((f) => f.relativePath === 'index.html');
+    if (indexHtml && /<title>\s*[^<\s][^<]*<\/title>/i.test(indexHtml.content)) return pass(ID, 'medium');
 
-    const passed = hasMetadataInFiles || hasMetadataInNuxtConfig;
-
-    if (!passed) {
-      return {
-        ruleId: 'FOUNDATION_006',
-        passed: false,
-        confidence: 'high',
-        violations: [
-          {
-            filePath: 'app.vue',
-            evidence: 'No page metadata configuration detected using useHead, useSeoMeta, or nuxt.config app.head.',
-            fixSuggestion: 'Configure page metadata using useHead() or useSeoMeta() in pages/layouts, or set app.head in nuxt.config.ts.'
-          }
-        ]
-      };
-    }
-
-    return {
-      ruleId: 'FOUNDATION_006',
-      passed: true,
-      confidence: 'high',
-      violations: []
-    };
-  }
+    return result(ID, [
+      projectViolation(
+        rootComponentPath(ctx.vueFiles),
+        'No page title / meta configuration found.',
+        "Call useSeoMeta({ title, description }) in pages (or set app.head.title in nuxt.config / <title> in index.html)."
+      ),
+    ]);
+  },
 };

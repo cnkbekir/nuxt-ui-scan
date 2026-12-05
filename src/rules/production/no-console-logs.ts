@@ -1,44 +1,23 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import { findCalls } from '../../core/script.js';
+import { isNonProductionFile, nodeViolation, result } from '../helpers.js';
+
+const ID = 'PRODUCTION_001';
+const DEBUG_CALLS = new Set(['console.log', 'console.debug', 'console.trace', 'console.dir', 'console.table']);
 
 export const noConsoleLogsRule: Rule = {
-  id: 'PRODUCTION_001',
-  name: 'No Console Logs',
+  id: ID,
+  name: 'No Debug Console Calls',
   category: 'production',
+  kind: 'check',
   weight: 8,
-  description: 'Checks for console.log statements left in production code.',
+  description: 'console.log/debug/trace/dir/table calls should not ship in application code (console.warn/error are allowed).',
   check: (ctx: AuditContext): RuleResult => {
-    const violations: RuleViolation[] = [];
-    const allFiles = [...ctx.vueFiles, ...ctx.tsFiles];
-
-    for (const file of allFiles) {
-      const lines = file.content.split('\n');
-
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
-
-        if (line.includes('console.log')) {
-          const startLine = Math.max(0, i - 5);
-          const precedingLines = lines.slice(startLine, i + 1);
-          const inCatchBlock = precedingLines.some(l => l.includes('catch'));
-
-          if (!inCatchBlock) {
-            violations.push({
-              filePath: file.filePath,
-              line: i + 1,
-              evidence: line.trim(),
-              fixSuggestion: 'Remove console.log statements before deploying to production.'
-            });
-          }
-        }
-      }
-    }
-
-    return {
-      ruleId: 'PRODUCTION_001',
-      passed: violations.length === 0,
-      confidence: 'high',
-      violations
-    };
-  }
+    const files = [...ctx.vueFiles, ...ctx.tsFiles].filter((f) => !isNonProductionFile(f.relativePath));
+    const violations: RuleViolation[] = findCalls(files, (name) => DEBUG_CALLS.has(name)).map(({ file, block, call, name }) =>
+      nodeViolation(file, block, call, `Remove ${name}() or use a logger / console.warn for intentional output.`)
+    );
+    return result(ID, violations, 'high');
+  },
 };

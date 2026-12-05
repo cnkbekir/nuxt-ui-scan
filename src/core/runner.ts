@@ -9,39 +9,41 @@ export interface RunAuditOptions {
   ignoreRules?: string[];
 }
 
-export async function runAudit(
-  ctx: AuditContext,
-  options?: RunAuditOptions | Rule[]
-): Promise<AuditSummary> {
-  const opts: RunAuditOptions = Array.isArray(options) ? { ruleSet: options } : (options ?? {});
-  const baseRules = opts.ruleSet ?? defaultRules;
-  const ignoreSet = new Set(opts.ignoreRules ?? []);
-
-  const rulesToRun = baseRules.filter((rule) => {
+export function selectRules(ctx: AuditContext, baseRules: Rule[], ignoreRules: string[] = []): Rule[] {
+  const ignoreSet = new Set(ignoreRules);
+  return baseRules.filter((rule) => {
     if (ignoreSet.has(rule.id)) return false;
-    if (rule.framework && rule.framework !== 'all' && rule.framework === 'nuxt' && !ctx.isNuxt) {
-      return false;
-    }
+    if (rule.framework === 'nuxt' && !ctx.isNuxt) return false;
+    if (rule.framework === 'vue-spa' && ctx.isNuxt) return false;
     return true;
   });
+}
+
+export async function runAudit(ctx: AuditContext, options?: RunAuditOptions | Rule[]): Promise<AuditSummary> {
+  const opts: RunAuditOptions = Array.isArray(options) ? { ruleSet: options } : (options ?? {});
+  const rulesToRun = selectRules(ctx, opts.ruleSet ?? defaultRules, opts.ignoreRules);
 
   const results: RuleResult[] = [];
+  const warnings: string[] = [];
 
   for (const rule of rulesToRun) {
     try {
-      const result = await rule.check(ctx);
-      results.push(result);
-    } catch {
-      // If a rule throws, treat it as a pass with low confidence
+      const res = await rule.check(ctx);
+      results.push({ ...res, ruleId: rule.id, kind: rule.kind });
+    } catch (error) {
+      // A crashing rule must never abort the scan or move the score.
+      const name = error instanceof Error ? error.name : 'Error';
+      warnings.push(`Rule ${rule.id} could not complete (${name}); its result is excluded from the score.`);
       results.push({
         ruleId: rule.id,
+        kind: rule.kind,
         passed: true,
         confidence: 'low',
         violations: [],
+        notApplicable: true,
       });
     }
   }
 
-  const summary = calculateScore(results, rulesToRun, ctx);
-  return summary;
+  return calculateScore(results, rulesToRun, ctx, warnings);
 }

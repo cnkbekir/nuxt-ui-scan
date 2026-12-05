@@ -1,53 +1,37 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult } from '../../types/rule.js';
+import { findComponent } from '../../core/template.js';
+import { notApplicable, pass, projectViolation, result, rootComponentPath } from '../helpers.js';
+
+const ID = 'FOUNDATION_007';
 
 export const colorModeConfiguredRule: Rule = {
-  id: 'FOUNDATION_007',
-  name: 'Color Mode Configured',
+  id: ID,
+  name: 'Color Mode Toggle',
   category: 'foundation',
-  weight: 5,
-  description: 'Checks for color mode support using Nuxt UI ColorMode components or useColorMode composable.',
+  kind: 'suggestion',
+  weight: 0,
+  description: 'Suggests letting users switch light/dark mode with UColorModeButton / UColorModeSelect / useColorMode().',
   check: (ctx: AuditContext): RuleResult => {
-    const colorModeComponents = [
-      'UColorModeButton',
-      'u-color-mode-button',
-      'UColorModeSelect',
-      'u-color-mode-select',
-      'UColorModeSwitch',
-      'u-color-mode-switch'
-    ];
+    const configs = ctx.tsFiles.filter((f) => /^(nuxt|vite)\.config\./.test(f.relativePath));
+    if (configs.some((f) => /colorMode\s*:\s*false/.test(f.content))) return notApplicable(ID);
 
-    const hasColorModeComponent = ctx.vueFiles.some(f =>
-      colorModeComponents.some(comp => f.content.includes(comp))
-    );
-
-    const hasUseColorMode = [...ctx.vueFiles, ...ctx.tsFiles].some(f => {
-      const script = (f.scriptSetupContent || '') + (f.scriptContent || '') + f.content;
-      return script.includes('useColorMode');
-    });
-
-    const passed = hasColorModeComponent || hasUseColorMode;
-
-    if (!passed) {
-      return {
-        ruleId: 'FOUNDATION_007',
-        passed: false,
-        confidence: 'medium',
-        violations: [
-          {
-            filePath: 'app.vue',
-            evidence: 'No Nuxt UI ColorMode components (UColorModeButton, UColorModeSelect, UColorModeSwitch) or useColorMode composable found.',
-            fixSuggestion: 'Add color mode support using Nuxt UI components like <UColorModeButton /> or <UColorModeSelect />, or use the useColorMode() composable.'
-          }
-        ]
-      };
+    if (findComponent(ctx.vueFiles, ['UColorModeButton', 'UColorModeSelect', 'UColorModeSwitch', 'UColorModeAvatar', 'UColorModeImage'])) {
+      return pass(ID);
     }
+    const usesComposable = [...ctx.vueFiles, ...ctx.tsFiles].some((f) => f.scripts.some((b) => /\buse(ColorMode|Dark)\s*\(/.test(b.content)));
+    if (usesComposable) return pass(ID);
 
-    return {
-      ruleId: 'FOUNDATION_007',
-      passed: true,
-      confidence: 'medium',
-      violations: []
-    };
-  }
+    return result(
+      ID,
+      [
+        projectViolation(
+          rootComponentPath(ctx.vueFiles),
+          'No color mode switch found.',
+          'Add <UColorModeButton /> to your header (Nuxt UI handles the rest).'
+        ),
+      ],
+      'medium'
+    );
+  },
 };

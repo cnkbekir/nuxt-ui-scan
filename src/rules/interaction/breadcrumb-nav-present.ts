@@ -1,57 +1,31 @@
 import type { AuditContext } from '../../types/context.js';
-import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import type { Rule, RuleResult } from '../../types/rule.js';
+import { findComponent } from '../../core/template.js';
+import { notApplicable, pass, projectViolation, result } from '../helpers.js';
+
+const ID = 'INTERACTION_004';
 
 export const breadcrumbNavPresentRule: Rule = {
-  id: 'INTERACTION_004',
-  name: 'Breadcrumb Navigation',
+  id: ID,
+  name: 'Breadcrumbs For Nested Pages',
   category: 'interaction',
-  weight: 5,
-  description: 'Checks for UBreadcrumb usage in projects with multiple pages.',
+  kind: 'suggestion',
+  weight: 0,
+  description: 'Suggests <UBreadcrumb> when the app has nested routes (pages two or more levels deep).',
   check: (ctx: AuditContext): RuleResult => {
-    const pageFiles = ctx.files.filter(f =>
-      f.relativePath.startsWith('pages/') || f.relativePath.startsWith('src/pages/')
+    const nested = ctx.vueFiles.filter((f) => /(^|\/)pages\/[^/]+\/[^/]+\/.+\.vue$/.test(f.relativePath));
+    if (nested.length === 0) return notApplicable(ID);
+    if (findComponent(ctx.vueFiles, ['UBreadcrumb'])) return pass(ID);
+    return result(
+      ID,
+      [
+        projectViolation(
+          nested[0].filePath,
+          `${nested.length} deeply nested page(s) but no <UBreadcrumb>.`,
+          'Show the page hierarchy with <UBreadcrumb :items="items" /> on nested pages.'
+        ),
+      ],
+      'low'
     );
-
-    if (pageFiles.length < 3) {
-      return {
-        ruleId: 'INTERACTION_004',
-        passed: true,
-        confidence: 'low',
-        violations: []
-      };
-    }
-
-    let hasBreadcrumb = false;
-    for (const file of ctx.vueFiles) {
-      const template = file.templateAst || file.content;
-      if (template && (template.includes('UBreadcrumb') || template.includes('u-breadcrumb'))) {
-        hasBreadcrumb = true;
-        break;
-      }
-    }
-
-    if (!hasBreadcrumb) {
-      const violations: RuleViolation[] = [
-        {
-          filePath: pageFiles[0]?.filePath || 'pages/',
-          evidence: 'Project has multiple pages (3 or more) but UBreadcrumb component is not used.',
-          fixSuggestion: 'Use UBreadcrumb component to improve navigation UX across multi-page layouts.'
-        }
-      ];
-
-      return {
-        ruleId: 'INTERACTION_004',
-        passed: false,
-        confidence: 'low',
-        violations
-      };
-    }
-
-    return {
-      ruleId: 'INTERACTION_004',
-      passed: true,
-      confidence: 'low',
-      violations: []
-    };
-  }
+  },
 };

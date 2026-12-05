@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest';
+import { buttonAriaLabelRule } from '../src/rules/a11y/button-aria-label.js';
+import { imageAltPresentRule } from '../src/rules/a11y/image-alt-present.js';
+import { formFieldLabelingRule } from '../src/rules/a11y/form-field-labeling.js';
+import { headingHierarchyRule } from '../src/rules/a11y/heading-hierarchy.js';
+import { skipLinkPresentRule } from '../src/rules/a11y/skip-link-present.js';
+import { focusVisiblePresentRule } from '../src/rules/a11y/focus-visible-present.js';
+import { keyboardNavAvailableRule } from '../src/rules/a11y/keyboard-nav-available.js';
+import { runTemplate } from './helpers.js';
+
+describe('A11Y_001 icon-only buttons', () => {
+  it('flags icon-only UButton without a name', async () => {
+    const r = await runTemplate(buttonAriaLabelRule, '<UButton icon="i-lucide-trash" @click="del" />');
+    expect(r.passed).toBe(false);
+    expect(r.violations[0].line).toBe(2);
+  });
+
+  it.each([
+    '<UButton icon="i-lucide-trash" aria-label="Delete" />',
+    '<UButton icon="i-lucide-trash" :aria-label="t(\'delete\')" />',
+    '<UButton icon="i-lucide-trash" label="Delete" />',
+    '<UButton icon="i-lucide-trash">Delete</UButton>',
+    '<UButton icon="i-lucide-trash">{{ t("delete") }}</UButton>',
+    '<UButton icon="i-lucide-trash" v-bind="btnProps" />',
+    '<UButton label="Save" />',
+  ])('passes: %s', async (tpl) => {
+    expect((await runTemplate(buttonAriaLabelRule, tpl)).passed).toBe(true);
+  });
+
+  it('does not treat aria-label as label (old substring bug) and checks kebab-case', async () => {
+    const r = await runTemplate(buttonAriaLabelRule, '<u-button icon="i-x" />');
+    expect(r.passed).toBe(false);
+  });
+
+  it('flags native buttons containing only an icon', async () => {
+    const r = await runTemplate(buttonAriaLabelRule, '<button @click="close"><UIcon name="i-lucide-x" /></button>');
+    expect(r.passed).toBe(false);
+  });
+
+  it('ignores content inside a later sibling (old indexOf bug)', async () => {
+    const r = await runTemplate(buttonAriaLabelRule, '<div><UButton icon="i-x"></UButton><span>Text</span></div>');
+    expect(r.passed).toBe(false);
+  });
+});
+
+describe('A11Y_002 image alt', () => {
+  it('flags img and NuxtImg without alt', async () => {
+    const r = await runTemplate(imageAltPresentRule, '<img src="/a.png"><NuxtImg src="/b.png" />');
+    expect(r.violations).toHaveLength(2);
+  });
+
+  it.each([
+    '<img src="/a.png" alt="">',
+    '<img :src="src" :alt="title">',
+    '<img src="/a.png" role="presentation">',
+    '<img src="/a.png" aria-hidden="true">',
+    '<UAvatar text="AB" />',
+    '<UAvatar src="/u.png" alt="Ada" />',
+  ])('passes: %s', async (tpl) => {
+    expect((await runTemplate(imageAltPresentRule, tpl)).passed).toBe(true);
+  });
+
+  it('flags UAvatar with src and no alt', async () => {
+    expect((await runTemplate(imageAltPresentRule, '<UAvatar src="/u.png" />')).passed).toBe(false);
+  });
+});
+
+describe('A11Y_003 form control labels', () => {
+  it('flags an unlabeled USelect', async () => {
+    expect((await runTemplate(formFieldLabelingRule, '<USelect v-model="x" :items="items" />')).passed).toBe(false);
+  });
+
+  it('flags a control inside UFormField without label', async () => {
+    expect((await runTemplate(formFieldLabelingRule, '<UFormField name="a"><UInput v-model="a" /></UFormField>')).passed).toBe(false);
+  });
+
+  it.each([
+    '<UFormField label="Name"><UInput v-model="a" /></UFormField>',
+    '<UFormField><template #label>Name</template><UInput v-model="a" /></UFormField>',
+    '<UInput v-model="a" aria-label="Name" />',
+    '<label>Name <input v-model="a"></label>',
+    '<label for="n">Name</label><input id="n" v-model="a">',
+    '<UCheckbox v-model="a" label="Agree" />',
+    '<input type="hidden" name="t">',
+    '<input type="file" class="hidden" accept="image/*">',
+    '<input type="file" hidden>',
+    '<UInput v-model="a" placeholder="Search" />',
+  ])('passes: %s', async (tpl) => {
+    expect((await runTemplate(formFieldLabelingRule, tpl)).passed).toBe(true);
+  });
+
+  it('only uses the nearest UFormField', async () => {
+    const tpl = '<UFormField label="Outer"><UFormField name="inner"><UInput v-model="a" /></UFormField></UFormField>';
+    expect((await runTemplate(formFieldLabelingRule, tpl)).passed).toBe(false);
+  });
+});
+
+describe('A11Y_004 heading hierarchy', () => {
+  it('flags skipped levels', async () => {
+    const r = await runTemplate(headingHierarchyRule, '<h1>A</h1><h3>B</h3>');
+    expect(r.passed).toBe(false);
+    expect(r.violations[0].evidence).toBe('<h3>');
+  });
+
+  it('passes sequential headings and is n/a without headings', async () => {
+    expect((await runTemplate(headingHierarchyRule, '<h1>A</h1><h2>B</h2><h3>C</h3><h2>D</h2>')).passed).toBe(true);
+    expect((await runTemplate(headingHierarchyRule, '<div />')).notApplicable).toBe(true);
+  });
+});
+
+describe('A11Y_005 skip link (suggestion)', () => {
+  it('passes with a sr-only skip link', async () => {
+    expect((await runTemplate(skipLinkPresentRule, '<a href="#main" class="sr-only focus:not-sr-only">Skip</a>')).passed).toBe(true);
+  });
+  it('suggests when missing', async () => {
+    expect((await runTemplate(skipLinkPresentRule, '<div />')).passed).toBe(false);
+  });
+});
+
+describe('A11Y_006 focus indicator not removed', () => {
+  it('flags outline-none without replacement', async () => {
+    expect((await runTemplate(focusVisiblePresentRule, '<button class="outline-none">x</button>')).passed).toBe(false);
+    expect((await runTemplate(focusVisiblePresentRule, '<input class="focus:outline-none" aria-label="x">')).passed).toBe(false);
+  });
+
+  it.each([
+    '<button class="outline-none focus-visible:ring-2">x</button>',
+    '<button class="focus:outline-none focus:ring-2">x</button>',
+    '<div class="focus-within:ring-2"><input class="outline-none" aria-label="x"></div>',
+    '<button class="rounded">x</button>',
+  ])('passes: %s', async (tpl) => {
+    expect((await runTemplate(focusVisiblePresentRule, tpl)).passed).toBe(true);
+  });
+});
+
+describe('A11Y_007 clickable non-interactive elements', () => {
+  it('flags div with @click only', async () => {
+    expect((await runTemplate(keyboardNavAvailableRule, '<div @click="open">Item</div>')).passed).toBe(false);
+  });
+
+  it.each([
+    '<div role="button" tabindex="0" @click="open" @keydown.enter="open">Item</div>',
+    '<button @click="open">Item</button>',
+    '<UButton @click="open">Item</UButton>',
+    '<div @click.stop>Item</div>',
+    '<div @click="onLink" v-html="html" />',
+  ])('passes: %s', async (tpl) => {
+    expect((await runTemplate(keyboardNavAvailableRule, tpl)).passed).toBe(true);
+  });
+});

@@ -1,69 +1,85 @@
+import path from 'node:path';
 import * as p from '@clack/prompts';
 import pc from 'picocolors';
 import type { AuditSummary } from '../types/result.js';
-import type { Rule } from '../types/rule.js';
+import type { Rule, RuleResult } from '../types/rule.js';
 
-export function reportConsole(summary: AuditSummary, rules: Rule[]): void {
-  // Print summary stats
-  p.log.info(`📁 Project: ${pc.dim(summary.projectRoot)}`);
-  p.log.info(`📄 Files scanned: ${pc.bold(String(summary.filesScanned))}`);
-  p.log.info('');
-
-  // Print category breakdown
-  p.log.step(pc.bold('Category Scores:'));
-  for (const cs of summary.categoryScores) {
-    const label = cs.category.charAt(0).toUpperCase() + cs.category.slice(1);
-    const pct = cs.totalRules > 0
-      ? Math.round((cs.normalizedScore / maxWeight(cs.category)) * 100)
-      : 100;
-    const bar = renderBar(pct);
-    const color = pct >= 80 ? pc.green : pct >= 60 ? pc.yellow : pc.red;
-    p.log.info(`  ${label.padEnd(15)} ${bar} ${color(`${cs.normalizedScore}/${maxWeight(cs.category)}`)} (${cs.passedRules}/${cs.totalRules} rules)`);
-  }
-
-  p.log.info('');
-
-  // Print violations
-  const failedResults = summary.results.filter((r) => !r.passed);
-  if (failedResults.length > 0) {
-    p.log.step(pc.bold(pc.red(`⚠ ${failedResults.length} rule(s) failed:`)));
-    for (const result of failedResults) {
-      const rule = rules.find((r) => r.id === result.ruleId);
-      p.log.warn(`  ${pc.red('✗')} ${pc.bold(result.ruleId)}: ${rule?.name ?? result.ruleId}`);
-      for (const v of result.violations) {
-        const loc = v.line ? `:${v.line}` : '';
-        p.log.info(`    ${pc.dim(`${v.filePath}${loc}`)} — ${v.evidence}`);
-        p.log.info(`    ${pc.cyan('→')} ${v.fixSuggestion}`);
-      }
-    }
-  } else {
-    p.log.success(pc.green('All rules passed! 🎉'));
-  }
-
-  p.log.info('');
-
-  // Print overall score and grade
-  const gradeColor = summary.grade === 'A' ? pc.green
-    : summary.grade === 'B' ? pc.cyan
-    : summary.grade === 'C' ? pc.yellow
-    : pc.red;
-
-  p.outro(
-    `Score: ${pc.bold(String(summary.totalScore))}/100 — Grade: ${gradeColor(pc.bold(summary.grade))}`
-  );
+export interface ConsoleReportOptions {
+  /** Show every violation and suggestion detail instead of a capped preview. */
+  verbose?: boolean;
 }
 
-function maxWeight(category: string): number {
-  const weights: Record<string, number> = {
-    foundation: 20, interaction: 20, states: 20,
-    accessibility: 20, forms: 10, production: 10,
-  };
-  return weights[category] ?? 10;
+const PREVIEW_LIMIT = 3;
+
+export function reportConsole(summary: AuditSummary, rules: Rule[], options: ConsoleReportOptions = {}): void {
+  const ruleById = new Map(rules.map((r) => [r.id, r]));
+  const rel = (file: string) => (path.isAbsolute(file) ? path.relative(summary.projectRoot, file) || file : file);
+
+  p.log.info(`📁 ${pc.dim(summary.projectRoot)}  ·  ${summary.filesScanned} files  ·  ${summary.framework}`);
+
+  // Category breakdown
+  const lines = summary.categoryScores.map((cs) => {
+    const label = cs.category.charAt(0).toUpperCase() + cs.category.slice(1);
+    if (!cs.applicable) return `  ${label.padEnd(14)} ${pc.dim('n/a — no applicable checks')}`;
+    const pct = cs.maxNormalizedScore > 0 ? Math.round((cs.normalizedScore / cs.maxNormalizedScore) * 100) : 100;
+    const color = pct >= 80 ? pc.green : pct >= 60 ? pc.yellow : pc.red;
+    return `  ${label.padEnd(14)} ${renderBar(pct)} ${color(`${pct}%`.padStart(4))}  ${pc.dim(`${cs.passedRules}/${cs.totalRules} checks`)}`;
+  });
+  p.log.step(`${pc.bold('Categories')}\n${lines.join('\n')}`);
+
+  const failedChecks = summary.results.filter((r) => r.kind !== 'suggestion' && !r.passed);
+  const suggestions = summary.results.filter((r) => r.kind === 'suggestion' && !r.passed);
+
+  if (failedChecks.length > 0) {
+    const issueCount = failedChecks.reduce((s, r) => s + r.violations.length, 0);
+    const blocks = failedChecks.map((r) => renderResult(r, ruleById.get(r.ruleId), rel, options.verbose));
+    p.log.error(`${pc.bold(pc.red(`${failedChecks.length} check(s) failed · ${issueCount} issue(s)`))}\n\n${blocks.join('\n\n')}`);
+  } else {
+    p.log.success(pc.green('All applicable checks passed.'));
+  }
+
+  if (suggestions.length > 0) {
+    const body = suggestions
+      .map((r) => {
+        const rule = ruleById.get(r.ruleId);
+        if (options.verbose) return renderResult(r, rule, rel, true);
+        const first = r.violations[0];
+        const count = r.violations.length > 1 ? pc.dim(` (${r.violations.length})`) : '';
+        return `  ${pc.cyan('•')} ${pc.bold(r.ruleId)} ${rule?.name ?? ''}${count}\n    ${pc.dim(first?.fixSuggestion ?? '')}`;
+      })
+      .join('\n');
+    p.log.info(`${pc.bold(pc.cyan(`💡 ${suggestions.length} suggestion(s)`))} ${pc.dim('(not scored)')}\n${body}`);
+  }
+
+  for (const w of summary.warnings) p.log.warn(pc.yellow(w));
+
+  const gradeColor = summary.grade === 'A' ? pc.green : summary.grade === 'B' ? pc.cyan : summary.grade === 'C' ? pc.yellow : pc.red;
+  const hint = !options.verbose && (failedChecks.some((r) => r.violations.length > PREVIEW_LIMIT) || suggestions.length > 0)
+    ? pc.dim('  ·  --verbose for all details, --prompt for an AI fix plan')
+    : '';
+  p.outro(`Score: ${pc.bold(String(summary.totalScore))}/100 — Grade ${gradeColor(pc.bold(summary.grade))}${hint}`);
+}
+
+function renderResult(r: RuleResult, rule: Rule | undefined, rel: (f: string) => string, verbose?: boolean): string {
+  const header = `  ${pc.red('✗')} ${pc.bold(r.ruleId)} ${rule?.name ?? ''} ${pc.dim(`(${r.violations.length})`)}`;
+  const shown = verbose ? r.violations : r.violations.slice(0, PREVIEW_LIMIT);
+  const body = shown.map((v) => {
+    const loc = v.line ? `:${v.line}` : '';
+    return `    ${pc.dim(`${rel(v.filePath)}${loc}`)}  ${truncate(v.evidence, 90)}`;
+  });
+  const sameFix = r.violations.every((v) => v.fixSuggestion === r.violations[0]?.fixSuggestion);
+  if (r.violations.length > shown.length) body.push(pc.dim(`    … +${r.violations.length - shown.length} more`));
+  if (sameFix && r.violations[0]) body.push(`    ${pc.cyan('→')} ${r.violations[0].fixSuggestion}`);
+  else body.push(...shown.map((v) => `    ${pc.cyan('→')} ${v.fixSuggestion}`));
+  return [header, ...body].join('\n');
+}
+
+function truncate(s: string, n: number): string {
+  return s.length > n ? `${s.slice(0, n - 1)}…` : s;
 }
 
 function renderBar(pct: number): string {
-  const total = 20;
+  const total = 16;
   const filled = Math.round((pct / 100) * total);
-  const empty = total - filled;
-  return `${'█'.repeat(filled)}${'░'.repeat(empty)}`;
+  return `${'█'.repeat(filled)}${pc.dim('░'.repeat(total - filled))}`;
 }

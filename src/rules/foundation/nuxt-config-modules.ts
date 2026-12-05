@@ -1,73 +1,48 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult } from '../../types/rule.js';
+import { notApplicable, pass, projectViolation, result } from '../helpers.js';
+
+const ID = 'FOUNDATION_003';
+const UI_PACKAGES = ['@nuxt/ui', '@nuxt/ui-pro'];
 
 export const nuxtConfigModulesRule: Rule = {
-  id: 'FOUNDATION_003',
-  name: 'Nuxt UI Package Configured',
+  id: ID,
+  name: 'Nuxt UI Installed And Registered',
   category: 'foundation',
+  kind: 'check',
   weight: 10,
-  description: 'Checks if @nuxt/ui package is configured in nuxt.config, vite.config, main.ts, or package.json.',
+  description:
+    '@nuxt/ui must be a dependency and registered: in nuxt.config modules (Nuxt) or via the @nuxt/ui/vite plugin (Vue + Vite).',
   check: (ctx: AuditContext): RuleResult => {
-    const allFiles = [...ctx.files, ...ctx.tsFiles.filter(tf => !ctx.files.some(f => f.filePath === tf.filePath))];
+    const pkg = ctx.packageJson;
+    if (!pkg) return notApplicable(ID);
 
-    // 1. Check package.json for @nuxt/ui dependency
-    const pkgFile = allFiles.find(f => f.relativePath === 'package.json');
-    const hasPkgDependency = pkgFile ? (
-      pkgFile.content.includes('"@nuxt/ui"') ||
-      pkgFile.content.includes('"@nuxt/ui-vue"') ||
-      pkgFile.content.includes('"@nuxt/ui-v3"')
-    ) : false;
-
-    // 2. Check config / entry files (nuxt.config, vite.config, main.ts, main.js)
-    const configOrEntryFiles = allFiles.filter(f => {
-      const lower = f.relativePath.toLowerCase();
-      return (
-        lower.includes('nuxt.config') ||
-        lower.includes('vite.config') ||
-        lower.endsWith('main.ts') ||
-        lower.endsWith('main.js')
-      );
-    });
-
-    const hasConfiguredInCode = configOrEntryFiles.some(f =>
-      f.content.includes('@nuxt/ui') || f.content.includes('ui()')
-    );
-
-    // If no config file and no package.json exists in context (e.g. partial scan context), pass with low confidence
-    if (configOrEntryFiles.length === 0 && !pkgFile) {
-      return {
-        ruleId: 'FOUNDATION_003',
-        passed: true,
-        confidence: 'low',
-        violations: []
-      };
+    const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+    const pkgFile = ctx.files.find((f) => f.relativePath === 'package.json')!;
+    if (!UI_PACKAGES.some((p) => deps[p])) {
+      return result(ID, [
+        projectViolation(pkgFile.filePath, '@nuxt/ui is not listed in dependencies.', 'Install it: pnpm add @nuxt/ui'),
+      ]);
     }
 
-    const passed = hasPkgDependency || hasConfiguredInCode;
-
-    if (!passed) {
-      const targetFile = configOrEntryFiles[0]?.filePath ?? pkgFile?.filePath ?? 'package.json';
-      return {
-        ruleId: 'FOUNDATION_003',
-        passed: false,
-        confidence: 'high',
-        violations: [
-          {
-            filePath: targetFile,
-            evidence: '@nuxt/ui dependency or module plugin is not configured in project.',
-            fixSuggestion: "Install '@nuxt/ui' and configure it in your nuxt.config.ts, vite.config.ts, or main.ts."
-          }
-        ]
-      };
+    if (ctx.isNuxt) {
+      const config = ctx.tsFiles.find((f) => /^nuxt\.config\.(ts|js|mjs|mts)$/.test(f.relativePath));
+      if (!config) return pass(ID, 'medium');
+      if (UI_PACKAGES.some((p) => config.content.includes(`'${p}'`) || config.content.includes(`"${p}"`))) return pass(ID);
+      return result(ID, [
+        projectViolation(config.filePath, "'@nuxt/ui' is not registered in nuxt.config modules.", "Add modules: ['@nuxt/ui'] to nuxt.config.ts."),
+      ]);
     }
 
-    return {
-      ruleId: 'FOUNDATION_003',
-      passed: true,
-      confidence: 'high',
-      violations: []
-    };
-  }
+    const viteConfig = ctx.tsFiles.find((f) => /^vite\.config\.(ts|js|mjs|mts|cjs)$/.test(f.relativePath));
+    if (!viteConfig) return pass(ID, 'low');
+    if (/@nuxt\/ui(-pro)?\/vite/.test(viteConfig.content)) return pass(ID);
+    return result(ID, [
+      projectViolation(
+        viteConfig.filePath,
+        'The @nuxt/ui Vite plugin is not registered.',
+        "import ui from '@nuxt/ui/vite' and add ui() to plugins, then app.use(ui) from '@nuxt/ui/vue-plugin' in main.ts."
+      ),
+    ]);
+  },
 };
-
-

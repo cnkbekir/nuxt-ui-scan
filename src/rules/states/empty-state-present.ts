@@ -1,53 +1,55 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import type { ElementNode } from '../../core/template.js';
+import { directiveExp, findElements, getDirective, templateFiles } from '../../core/template.js';
+import { scriptSource } from '../../core/script.js';
+import { elementViolation, notApplicable, result } from '../helpers.js';
+
+const ID = 'STATES_003';
+const CONDITIONAL = ['if', 'else-if', 'else', 'show'];
+
+function iterableName(el: ElementNode): string | undefined {
+  const exp = directiveExp(getDirective(el, 'for'));
+  if (!exp) return undefined;
+  const m = exp.match(/\s(?:in|of)\s+([\s\S]+)$/);
+  const src = m?.[1].trim();
+  if (!src || /^[\[{\d'"`]/.test(src)) return undefined; // literal arrays, ranges, objects
+  return src;
+}
+
+function hasConditional(el: ElementNode): boolean {
+  return CONDITIONAL.some((d) => getDirective(el, d));
+}
 
 export const emptyStatePresentRule: Rule = {
-  id: 'STATES_003',
-  name: 'Empty State Present',
+  id: ID,
+  name: 'Lists Have Empty States',
   category: 'states',
-  weight: 8,
-  description: 'Checks that data lists/tables handle empty state rendering.',
+  kind: 'suggestion',
+  weight: 0,
+  description: 'Suggests an empty state (v-if/v-else, <UEmpty>) for lists rendered from dynamic data.',
   check: (ctx: AuditContext): RuleResult => {
     const violations: RuleViolation[] = [];
+    let lists = 0;
 
-    for (const file of ctx.vueFiles) {
-      if (!file.templateAst || !file.templateAst.includes('v-for')) {
-        continue;
-      }
-
-      const template = file.templateAst;
-
-      const hasLengthCheck = /\.length/.test(template);
-      const hasElsePattern = /\bv-(else|else-if)\b/.test(template);
-      const hasEmptyComponent =
-        template.includes('empty-state') ||
-        template.includes('EmptyState') ||
-        template.includes('<UEmptyState') ||
-        template.includes('<u-empty-state') ||
-        template.includes('<UAlert') ||
-        template.includes('<u-alert') ||
-        template.includes('#empty');
-
-      const hasEmptyStatePattern = hasLengthCheck || hasElsePattern || hasEmptyComponent;
-
-      if (!hasEmptyStatePattern) {
-        const lines = file.content.split('\n');
-        const vForLineIndex = lines.findIndex(l => l.includes('v-for'));
-
-        violations.push({
-          filePath: file.filePath,
-          line: vForLineIndex !== -1 ? vForLineIndex + 1 : undefined,
-          evidence: vForLineIndex !== -1 ? lines[vForLineIndex].trim() : 'v-for used without an empty state check',
-          fixSuggestion: 'Provide empty state UI (e.g. `v-if="items.length"` with `v-else`, `<UEmptyState>`, or `<UAlert>`) when rendering lists with `v-for`.'
-        });
+    for (const file of templateFiles(ctx.vueFiles)) {
+      const script = scriptSource(file);
+      for (const { el, ancestors } of findElements(file.templateAst, (e) => Boolean(getDirective(e, 'for')))) {
+        const source = iterableName(el);
+        if (!source) continue;
+        const root = source.split(/[.?[(\s]/)[0];
+        if (new RegExp(`(const|let)\\s+${root}\\s*(:[^=]+)?=\\s*\\[`).test(script)) continue; // static array
+        lists++;
+        const guarded =
+          hasConditional(el) ||
+          ancestors.some(hasConditional) ||
+          (ancestors.at(-1)?.children ?? []).some((c: any) => c.type === 1 && c !== el && hasConditional(c));
+        if (guarded) continue;
+        violations.push(elementViolation(file, el, 'Render something useful when the list is empty, e.g. <UEmpty> or a v-if/v-else message.'));
       }
     }
 
-    return {
-      ruleId: 'STATES_003',
-      passed: violations.length === 0,
-      confidence: 'medium',
-      violations
-    };
-  }
+    if (lists === 0) return notApplicable(ID);
+    return result(ID, violations, 'low');
+  },
 };

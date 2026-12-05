@@ -1,40 +1,38 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import { findElements, getProp, templateFiles } from '../../core/template.js';
+import { elementViolation, notApplicable, result } from '../helpers.js';
+
+const ID = 'PRODUCTION_005';
+
+function isOnlyCssCustomProperties(style: string): boolean {
+  const declarations = style
+    .split(';')
+    .map((d) => d.trim())
+    .filter(Boolean);
+  return declarations.length > 0 && declarations.every((d) => d.startsWith('--'));
+}
 
 export const noInlineStylesRule: Rule = {
-  id: 'PRODUCTION_005',
-  name: 'No Inline Styles',
+  id: ID,
+  name: 'No Static Inline Styles',
   category: 'production',
+  kind: 'check',
   weight: 5,
-  description: 'Checks for inline style attributes in Vue templates.',
+  description: 'Static style="…" attributes bypass the design system and dark mode; use utility classes or the ui prop. Dynamic :style is allowed.',
   check: (ctx: AuditContext): RuleResult => {
+    const files = templateFiles(ctx.vueFiles);
+    if (files.length === 0) return notApplicable(ID);
     const violations: RuleViolation[] = [];
-    const staticStyleRegex = /(?<![:\w-])style=["']/g;
 
-    for (const file of ctx.vueFiles) {
-      if (!file.templateAst) continue;
-
-      let match: RegExpExecArray | null;
-      while ((match = staticStyleRegex.exec(file.templateAst)) !== null) {
-        const lines = file.templateAst.substring(0, match.index).split('\n');
-        const line = lines.length;
-        const endQuoteIdx = file.templateAst.indexOf(file.templateAst[match.index + match[0].length - 1], match.index + match[0].length);
-        const evidence = endQuoteIdx !== -1 ? file.templateAst.substring(match.index, endQuoteIdx + 1) : match[0];
-
-        violations.push({
-          filePath: file.filePath,
-          line,
-          evidence,
-          fixSuggestion: 'Avoid inline style attributes (`style="..."`). Use Tailwind utility classes or dynamic `:style` bindings instead.'
-        });
+    for (const file of files) {
+      for (const { el } of findElements(file.templateAst, (e) => getProp(e, 'style')?.kind === 'static')) {
+        const style = getProp(el, 'style')!.value ?? '';
+        if (isOnlyCssCustomProperties(style)) continue;
+        violations.push(elementViolation(file, el, 'Replace the inline style with Tailwind classes (or the component ui prop).', `style="${style}"`));
       }
     }
 
-    return {
-      ruleId: 'PRODUCTION_005',
-      passed: violations.length === 0,
-      confidence: 'medium',
-      violations
-    };
-  }
+    return result(ID, violations, 'high');
+  },
 };

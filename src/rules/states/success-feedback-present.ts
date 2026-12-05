@@ -1,49 +1,33 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import { findElements, hasEvent, isTag, templateFiles } from '../../core/template.js';
+import { scriptSource } from '../../core/script.js';
+import { elementViolation, notApplicable, result } from '../helpers.js';
+
+const ID = 'STATES_005';
+const FEEDBACK = /\buseToast\b|toast\.add|navigateTo\s*\(|router\.(push|replace)\s*\(|\$emit\s*\(|\bemit\s*\(|success/i;
 
 export const successFeedbackPresentRule: Rule = {
-  id: 'STATES_005',
-  name: 'Success Feedback Present',
+  id: ID,
+  name: 'Success Feedback After Submit',
   category: 'states',
-  weight: 5,
-  description: 'Checks for success feedback patterns after operations.',
+  kind: 'suggestion',
+  weight: 0,
+  description: 'Suggests confirming a successful form submit (toast, redirect, success alert).',
   check: (ctx: AuditContext): RuleResult => {
     const violations: RuleViolation[] = [];
+    let forms = 0;
 
-    for (const file of ctx.vueFiles) {
-      const scriptContent = [file.scriptSetupContent, file.scriptContent].filter(Boolean).join('\n');
-
-      const hasAsyncOps = /\b(\$fetch|useFetch|useAsyncData|async|await|handleSubmit|onSubmit)\b/.test(scriptContent);
-      if (!hasAsyncOps) {
-        continue;
-      }
-
-      const template = file.templateAst || '';
-
-      const hasToast = scriptContent.includes('useToast') || scriptContent.includes('toast.add') || scriptContent.includes('toast.success');
-      const hasAlert = template.includes('<UAlert') || template.includes('<u-alert');
-      const hasSuccessPattern = hasToast || hasAlert || /\b(success|submitted|isSuccess|successMessage)\b/i.test(scriptContent);
-
-      if (!hasSuccessPattern) {
-        const lines = file.content.split('\n');
-        const asyncLineIndex = lines.findIndex(l =>
-          l.includes('$fetch') || l.includes('useFetch') || l.includes('useAsyncData') || l.includes('async') || l.includes('handleSubmit') || l.includes('onSubmit')
-        );
-
-        violations.push({
-          filePath: file.filePath,
-          line: asyncLineIndex !== -1 ? asyncLineIndex + 1 : undefined,
-          evidence: asyncLineIndex !== -1 ? lines[asyncLineIndex].trim() : 'Async operation found without success feedback notification/alert',
-          fixSuggestion: 'Provide feedback after successful operations using `useToast()` (`toast.add(...)`) or a success `<UAlert>`.'
-        });
+    for (const file of templateFiles(ctx.vueFiles)) {
+      const script = scriptSource(file);
+      for (const { el } of findElements(file.templateAst, (e) => isTag(e, 'UForm') && hasEvent(e, 'submit'))) {
+        forms++;
+        if (FEEDBACK.test(script) || /<UAlert|<u-alert/.test(file.template ?? '')) continue;
+        violations.push(elementViolation(file, el, "Tell the user it worked: toast.add({ title: 'Saved', color: 'success' }), redirect, or show a success <UAlert>."));
       }
     }
 
-    return {
-      ruleId: 'STATES_005',
-      passed: violations.length === 0,
-      confidence: 'low',
-      violations
-    };
-  }
+    if (forms === 0) return notApplicable(ID);
+    return result(ID, violations, 'low');
+  },
 };

@@ -1,11 +1,35 @@
 import type { SFCDescriptor } from '@vue/compiler-sfc';
+import type { RootNode } from '@vue/compiler-dom';
+import type { File as BabelFile } from '@babel/types';
+
+export type FileKind = 'vue' | 'script' | 'html' | 'json' | 'asset' | 'other';
+
+export interface ScriptBlock {
+  /** Raw source of the script (whole file for .ts/.js, block content for SFCs). */
+  content: string;
+  /** 1-based line in the original file where `content` starts. */
+  startLine: number;
+  /** Language hint: ts, tsx, js, jsx. */
+  lang: string;
+  /** True for `<script setup>` blocks. */
+  setup: boolean;
+  /** Lazily parsed Babel AST. `null` means parsing failed. */
+  ast?: BabelFile | null;
+}
 
 export interface ParsedFile {
   filePath: string;
   relativePath: string;
+  kind: FileKind;
+  /** File contents. Empty string for binary assets. */
   content: string;
   descriptor?: SFCDescriptor;
-  templateAst?: any;
+  /** Raw template source of a Vue SFC. */
+  template?: string;
+  /** Vue template AST (from @vue/compiler-dom). Node locations are relative to the whole file. */
+  templateAst?: RootNode;
+  /** Script blocks (SFC `<script>` / `<script setup>` or whole JS/TS file). */
+  scripts: ScriptBlock[];
   scriptContent?: string;
   scriptSetupContent?: string;
 }
@@ -16,8 +40,11 @@ export interface AuditContext {
   root: string;
   files: ParsedFile[];
   vueFiles: ParsedFile[];
+  /** JavaScript / TypeScript source files (excluding .d.ts). */
   tsFiles: ParsedFile[];
   framework: FrameworkType;
   isNuxt: boolean;
+  /** Parsed root package.json, if present. */
+  packageJson?: Record<string, any>;
   getFilesByPattern: (pattern: string | RegExp) => ParsedFile[];
 }

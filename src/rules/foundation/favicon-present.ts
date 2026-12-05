@@ -1,59 +1,32 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult } from '../../types/rule.js';
+import { pass, projectViolation, result } from '../helpers.js';
+
+const ID = 'FOUNDATION_004';
+const ICON_LINK = /rel\s*[:=]\s*["'](?:shortcut\s+)?icon["']|rel\s*[:=]\s*["']apple-touch-icon["']/i;
 
 export const faviconPresentRule: Rule = {
-  id: 'FOUNDATION_004',
+  id: ID,
   name: 'Favicon Present',
   category: 'foundation',
+  kind: 'check',
   weight: 5,
-  description: 'Checks for a favicon in public directory or useHead configuration.',
+  description: 'A favicon must exist in public/ or be linked from index.html, nuxt.config app.head, or useHead().',
   check: (ctx: AuditContext): RuleResult => {
-    const faviconFileFound = ctx.files.some(f => {
-      const rel = f.relativePath.replace(/\\/g, '/').toLowerCase();
-      return (
-        rel === 'public/favicon.ico' ||
-        rel === 'public/favicon.svg' ||
-        rel === 'public/favicon.png' ||
-        rel.startsWith('public/favicon.')
-      );
-    });
+    const inPublic = ctx.files.some((f) => /(^|\/)public\/(favicon\.[a-z]+|[^/]+\.ico)$/i.test(f.relativePath));
+    if (inPublic) return pass(ID);
 
-    const faviconInUseHead = ctx.vueFiles.some(f => {
-      const content = f.content;
-      if (!content.includes('useHead')) return false;
-      const lower = content.toLowerCase();
-      return lower.includes('link') && (lower.includes('icon') || lower.includes('favicon'));
-    });
+    const linked = ctx.files.some(
+      (f) => (f.kind === 'html' || f.kind === 'script' || f.kind === 'vue') && ICON_LINK.test(f.content)
+    );
+    if (linked) return pass(ID);
 
-    const faviconInTs = ctx.tsFiles.some(f => {
-      const content = f.content;
-      if (!content.includes('useHead') && !content.includes('head:')) return false;
-      const lower = content.toLowerCase();
-      return lower.includes('link') && (lower.includes('icon') || lower.includes('favicon'));
-    });
-
-    const passed = faviconFileFound || faviconInUseHead || faviconInTs;
-
-    if (!passed) {
-      return {
-        ruleId: 'FOUNDATION_004',
-        passed: false,
-        confidence: 'high',
-        violations: [
-          {
-            filePath: 'public/favicon.ico',
-            evidence: 'No favicon file (ico/svg/png) found in public/ directory and no favicon configured via useHead/head.',
-            fixSuggestion: 'Add a favicon file (favicon.ico, favicon.svg, or favicon.png) to the public/ directory, or define a favicon link using useHead().'
-          }
-        ]
-      };
-    }
-
-    return {
-      ruleId: 'FOUNDATION_004',
-      passed: true,
-      confidence: 'high',
-      violations: []
-    };
-  }
+    return result(ID, [
+      projectViolation(
+        'public/favicon.ico',
+        'No favicon in public/ and no <link rel="icon"> configured.',
+        'Add public/favicon.ico (or .svg) or link one via app.head / useHead({ link: [{ rel: "icon", href: "/favicon.svg" }] }).'
+      ),
+    ]);
+  },
 };

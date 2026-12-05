@@ -1,59 +1,36 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import { findElements, templateFiles } from '../../core/template.js';
+import { elementViolation, notApplicable, result } from '../helpers.js';
+
+const ID = 'PRODUCTION_004';
 
 export const nuxtImageUsedRule: Rule = {
-  id: 'PRODUCTION_004',
-  name: 'NuxtImage Optimization',
+  id: ID,
+  name: 'Optimized Images (NuxtImg)',
   category: 'production',
-  weight: 5,
+  kind: 'suggestion',
+  weight: 0,
   framework: 'nuxt',
-  description: 'Checks that NuxtImg/NuxtPicture are used instead of raw img tags for optimization.',
+  description: 'Suggests <NuxtImg>/<NuxtPicture> from @nuxt/image instead of raw <img> for resizing, lazy loading and modern formats.',
   check: (ctx: AuditContext): RuleResult => {
-    if (!ctx.isNuxt) {
-      return {
-        ruleId: 'PRODUCTION_004',
-        passed: true,
-        confidence: 'high',
-        violations: []
-      };
-    }
-
+    if (!ctx.isNuxt) return notApplicable(ID);
     const violations: RuleViolation[] = [];
+    const hasNuxtImage = Boolean(ctx.packageJson?.dependencies?.['@nuxt/image'] || ctx.packageJson?.devDependencies?.['@nuxt/image']);
 
-    for (const file of ctx.vueFiles) {
-      if (!file.templateAst) continue;
-
-      const hasNuxtImageComponent =
-        file.templateAst.includes('<NuxtImg') ||
-        file.templateAst.includes('<nuxt-img') ||
-        file.templateAst.includes('<NuxtPicture') ||
-        file.templateAst.includes('<nuxt-picture');
-
-      if (!hasNuxtImageComponent) {
-        const rawImgRegex = /<img[\s/>]/g;
-        let match: RegExpExecArray | null;
-
-        while ((match = rawImgRegex.exec(file.templateAst)) !== null) {
-          const lines = file.templateAst.substring(0, match.index).split('\n');
-          const line = lines.length;
-          const endIdx = file.templateAst.indexOf('>', match.index);
-          const evidence = endIdx !== -1 ? file.templateAst.substring(match.index, endIdx + 1) : match[0];
-
-          violations.push({
-            filePath: file.filePath,
-            line,
-            evidence,
-            fixSuggestion: 'Use <NuxtImg> or <NuxtPicture> instead of raw HTML <img> tags for automatic image optimization.'
-          });
-        }
+    for (const file of templateFiles(ctx.vueFiles)) {
+      for (const { el } of findElements(file.templateAst, (e) => e.tag === 'img')) {
+        violations.push(
+          elementViolation(
+            file,
+            el,
+            hasNuxtImage ? 'Replace <img> with <NuxtImg> for automatic optimization.' : 'Install @nuxt/image and use <NuxtImg> for automatic optimization.'
+          )
+        );
       }
     }
 
-    return {
-      ruleId: 'PRODUCTION_004',
-      passed: violations.length === 0,
-      confidence: 'medium',
-      violations
-    };
-  }
+    if (violations.length === 0) return notApplicable(ID);
+    return result(ID, violations, 'medium');
+  },
 };

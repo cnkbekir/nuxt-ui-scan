@@ -1,260 +1,105 @@
-import { describe, it, expect } from 'vitest';
-import type { AuditContext } from '../src/types/context.js';
+import { describe, expect, it } from 'vitest';
+import { skeletonOnFetchRule } from '../src/rules/states/skeleton-on-fetch.js';
 import { errorStateHandledRule } from '../src/rules/states/error-state-handled.js';
 import { emptyStatePresentRule } from '../src/rules/states/empty-state-present.js';
 import { pendingUiFeedbackRule } from '../src/rules/states/pending-ui-feedback.js';
 import { successFeedbackPresentRule } from '../src/rules/states/success-feedback-present.js';
-import { transitionAnimationsPresentRule } from '../src/rules/states/transition-animations-present.js';
+import { run, runTemplate, sfc } from './helpers.js';
 
-describe('STATES_002 - Error State Handled', () => {
-  it('passes when error is destructured from useFetch', () => {
-    const ctx: AuditContext = {
-      root: '/test',
-      files: [],
-      vueFiles: [
-        {
-          filePath: '/test/data.vue',
-          relativePath: 'data.vue',
-          content: '<script setup>\nconst { data, error } = useFetch("/api/items")\n</script>',
-          scriptSetupContent: 'const { data, error } = useFetch("/api/items")'
-        }
-      ],
-      tsFiles: [],
-      getFilesByPattern: () => []
-    };
-
-    const result = errorStateHandledRule.check(ctx);
-    expect(result.passed).toBe(true);
-    expect(result.confidence).toBe('high');
-    expect(result.violations).toHaveLength(0);
+describe('STATES_001 loading state for non-blocking fetches', () => {
+  it('is n/a for awaited non-lazy fetches', async () => {
+    expect((await runTemplate(skeletonOnFetchRule, '<div />', 'const { data } = await useFetch("/api/users")')).notApplicable).toBe(true);
   });
 
-  it('passes when template contains UAlert for error handling', () => {
-    const ctx: AuditContext = {
-      root: '/test',
-      files: [],
-      vueFiles: [
-        {
-          filePath: '/test/data.vue',
-          relativePath: 'data.vue',
-          content: '<template><UAlert title="Error" /></template><script setup>const res = useFetch("/api/items")</script>',
-          templateAst: '<UAlert title="Error" />',
-          scriptSetupContent: 'const res = useFetch("/api/items")'
-        }
-      ],
-      tsFiles: [],
-      getFilesByPattern: () => []
-    };
-
-    const result = errorStateHandledRule.check(ctx);
-    expect(result.passed).toBe(true);
+  it('flags non-awaited or lazy fetches without pending/status', async () => {
+    expect((await runTemplate(skeletonOnFetchRule, '<div />', 'const { data } = useLazyFetch("/api/users")')).passed).toBe(false);
+    expect((await runTemplate(skeletonOnFetchRule, '<div />', 'const { data } = await useFetch("/api/users", { lazy: true })')).passed).toBe(false);
+    expect((await runTemplate(skeletonOnFetchRule, '<div />', 'const { data } = useFetch("/api/users")')).passed).toBe(false);
   });
 
-  it('fails when useFetch is used without destructuring error or having template error patterns', () => {
-    const ctx: AuditContext = {
-      root: '/test',
-      files: [],
-      vueFiles: [
-        {
-          filePath: '/test/data.vue',
-          relativePath: 'data.vue',
-          content: '<script setup>\nconst { data } = useFetch("/api/items")\n</script>',
-          scriptSetupContent: 'const { data } = useFetch("/api/items")',
-          templateAst: '<div>{{ data }}</div>'
-        }
-      ],
-      tsFiles: [],
-      getFilesByPattern: () => []
-    };
-
-    const result = errorStateHandledRule.check(ctx);
-    expect(result.passed).toBe(false);
-    expect(result.confidence).toBe('high');
-    expect(result.violations).toHaveLength(1);
-    expect(result.violations[0].filePath).toBe('/test/data.vue');
+  it('passes when status, asyncStatus, or res.pending is read', async () => {
+    expect((await runTemplate(skeletonOnFetchRule, '<USkeleton v-if="status === \'pending\'" />', 'const { data, status } = useLazyFetch("/api/users")')).passed).toBe(true);
+    expect((await runTemplate(skeletonOnFetchRule, '<USkeleton v-if="asyncStatus === \'loading\'" />', 'const { data, asyncStatus } = useQuery({ key: ["u"], query: fn })')).passed).toBe(true);
+    expect((await runTemplate(skeletonOnFetchRule, '<USkeleton v-if="res.pending" />', 'const res = useFetch("/api/users")')).passed).toBe(true);
   });
 });
 
-describe('STATES_003 - Empty State Present', () => {
-  it('passes when v-for is accompanied by .length check', () => {
-    const ctx: AuditContext = {
-      root: '/test',
-      files: [],
-      vueFiles: [
-        {
-          filePath: '/test/list.vue',
-          relativePath: 'list.vue',
-          content: '<template><div v-if="items.length"><div v-for="i in items">{{ i }}</div></div></template>',
-          templateAst: '<div v-if="items.length"><div v-for="i in items">{{ i }}</div></div>'
-        }
-      ],
-      tsFiles: [],
-      getFilesByPattern: () => []
-    };
-
-    const result = emptyStatePresentRule.check(ctx);
-    expect(result.passed).toBe(true);
-    expect(result.confidence).toBe('medium');
+describe('STATES_002 fetch errors handled', () => {
+  it('is n/a without fetches', async () => {
+    expect((await runTemplate(errorStateHandledRule, '<div />')).notApplicable).toBe(true);
   });
 
-  it('fails when v-for is used without an empty state pattern', () => {
-    const ctx: AuditContext = {
-      root: '/test',
-      files: [],
-      vueFiles: [
-        {
-          filePath: '/test/list.vue',
-          relativePath: 'list.vue',
-          content: '<template><div><div v-for="i in items">{{ i }}</div></div></template>',
-          templateAst: '<div><div v-for="i in items">{{ i }}</div></div>'
-        }
-      ],
-      tsFiles: [],
-      getFilesByPattern: () => []
-    };
+  it('flags fetch without error handling', async () => {
+    expect((await runTemplate(errorStateHandledRule, '<div />', 'const { data } = await useFetch("/api/users")')).passed).toBe(false);
+  });
 
-    const result = emptyStatePresentRule.check(ctx);
-    expect(result.passed).toBe(false);
-    expect(result.confidence).toBe('medium');
-    expect(result.violations).toHaveLength(1);
+  it('passes when error is destructured, accessed via binding, spread, or inside NuxtErrorBoundary', async () => {
+    expect((await runTemplate(errorStateHandledRule, '<div />', 'const { data, error } = await useFetch("/api/users")')).passed).toBe(true);
+    expect((await runTemplate(errorStateHandledRule, '<div v-if="res.error" />', 'const res = await useFetch("/api/users")')).passed).toBe(true);
+    expect((await runTemplate(errorStateHandledRule, '<div />', 'const { data, ...rest } = await useFetch("/api/users")')).passed).toBe(true);
+    expect((await runTemplate(errorStateHandledRule, '<NuxtErrorBoundary><div /></NuxtErrorBoundary>', 'const { data } = await useFetch("/api/users")')).passed).toBe(true);
+  });
+
+  it('passes for useQuery with local onError or global PiniaColada/QueryCache onError', async () => {
+    expect((await runTemplate(errorStateHandledRule, '<div />', 'const { data } = useQuery({ key: ["u"], query: fn, onError: (e) => {} })')).passed).toBe(true);
+    const r = await run(errorStateHandledRule, {
+      'src/main.ts': 'app.use(PiniaColada, { plugins: [() => ({ onError: () => {} })] })',
+      'src/App.vue': sfc('<div />', 'const { data } = useQuery({ key: ["u"], query: fn })'),
+    });
+    expect(r.passed).toBe(true);
+  });
+
+  it('does not confuse useQueryCache + useMutation onError with a global query error handler', async () => {
+    const r = await run(errorStateHandledRule, {
+      'src/App.vue': sfc('<div />', 'const qc = useQueryCache()\nconst { mutate } = useMutation({ mutation: m, onError: () => {} })\nconst { data } = useQuery({ key: ["u"], query: fn })'),
+    });
+    expect(r.passed).toBe(false);
   });
 });
 
-describe('STATES_004 - Pending UI Feedback', () => {
-  it('passes when UButton uses :loading prop alongside async operations', () => {
-    const ctx: AuditContext = {
-      root: '/test',
-      files: [],
-      vueFiles: [
-        {
-          filePath: '/test/form.vue',
-          relativePath: 'form.vue',
-          content: '<template><UButton :loading="pending" /></template><script setup>const { pending } = useFetch("/api")</script>',
-          templateAst: '<UButton :loading="pending" />',
-          scriptSetupContent: 'const { pending } = useFetch("/api")'
-        }
-      ],
-      tsFiles: [],
-      getFilesByPattern: () => []
-    };
-
-    const result = pendingUiFeedbackRule.check(ctx);
-    expect(result.passed).toBe(true);
-    expect(result.confidence).toBe('medium');
+describe('STATES_003 empty state for lists (suggestion)', () => {
+  it('is n/a for static arrays or literal ranges', async () => {
+    expect((await runTemplate(emptyStatePresentRule, '<li v-for="n in 5" :key="n">{{ n }}</li>')).notApplicable).toBe(true);
+    expect((await runTemplate(emptyStatePresentRule, '<li v-for="item in items" :key="item">{{ item }}</li>', 'const items = ["a", "b"]')).notApplicable).toBe(true);
   });
 
-  it('fails when component has async operations and UButton but no :loading prop', () => {
-    const ctx: AuditContext = {
-      root: '/test',
-      files: [],
-      vueFiles: [
-        {
-          filePath: '/test/form.vue',
-          relativePath: 'form.vue',
-          content: '<template><UButton label="Submit" /></template><script setup>async function submit() { await $fetch("/api") }</script>',
-          templateAst: '<UButton label="Submit" />',
-          scriptSetupContent: 'async function submit() { await $fetch("/api") }'
-        }
-      ],
-      tsFiles: [],
-      getFilesByPattern: () => []
-    };
-
-    const result = pendingUiFeedbackRule.check(ctx);
-    expect(result.passed).toBe(false);
-    expect(result.confidence).toBe('medium');
-    expect(result.violations).toHaveLength(1);
+  it('passes when guarded by v-if/v-else and suggests otherwise', async () => {
+    expect((await runTemplate(emptyStatePresentRule, '<ul><li v-for="u in users" :key="u.id" v-if="users.length">{{ u.name }}</li><UEmpty v-else /></ul>')).passed).toBe(true);
+    expect((await runTemplate(emptyStatePresentRule, '<ul><li v-for="u in users" :key="u.id">{{ u.name }}</li></ul>')).passed).toBe(false);
   });
 });
 
-describe('STATES_005 - Success Feedback Present', () => {
-  it('passes when useToast is used in async operation component', () => {
-    const ctx: AuditContext = {
-      root: '/test',
-      files: [],
-      vueFiles: [
-        {
-          filePath: '/test/action.vue',
-          relativePath: 'action.vue',
-          content: '<script setup>const toast = useToast(); async function doFetch() { await $fetch("/api"); toast.add({ title: "Done" }); }</script>',
-          scriptSetupContent: 'const toast = useToast(); async function doFetch() { await $fetch("/api"); toast.add({ title: "Done" }); }',
-          templateAst: '<button @click="doFetch">Click</button>'
-        }
-      ],
-      tsFiles: [],
-      getFilesByPattern: () => []
-    };
-
-    const result = successFeedbackPresentRule.check(ctx);
-    expect(result.passed).toBe(true);
-    expect(result.confidence).toBe('low');
+describe('STATES_004 async buttons show pending state', () => {
+  it('is n/a without async handlers', async () => {
+    expect((await runTemplate(pendingUiFeedbackRule, '<UButton @click="open">Open</UButton>', 'function open() {}')).notApplicable).toBe(true);
   });
 
-  it('fails when async operation has no success feedback mechanism', () => {
-    const ctx: AuditContext = {
-      root: '/test',
-      files: [],
-      vueFiles: [
-        {
-          filePath: '/test/action.vue',
-          relativePath: 'action.vue',
-          content: '<script setup>async function saveData() { await $fetch("/api/save") }</script>',
-          scriptSetupContent: 'async function saveData() { await $fetch("/api/save") }',
-          templateAst: '<button @click="saveData">Save</button>'
-        }
-      ],
-      tsFiles: [],
-      getFilesByPattern: () => []
-    };
+  it('flags async @click button and UForm async @submit button without pending indicator', async () => {
+    expect((await runTemplate(pendingUiFeedbackRule, '<UButton @click="save">Save</UButton>', 'async function save() {}')).passed).toBe(false);
+    expect((await runTemplate(pendingUiFeedbackRule, '<UForm @submit="save"><UButton type="submit">Save</UButton></UForm>', 'const save = async () => {}')).passed).toBe(false);
+  });
 
-    const result = successFeedbackPresentRule.check(ctx);
-    expect(result.passed).toBe(false);
-    expect(result.confidence).toBe('low');
-    expect(result.violations).toHaveLength(1);
+  it.each([
+    ['<UButton loading-auto @click="save">Save</UButton>', 'async function save() {}'],
+    ['<UButton :loading="pending" @click="save">Save</UButton>', 'async function save() {}'],
+    ['<UButton :icon="busy ? \'i-loader\' : \'i-heart\'" @click="save">Save</UButton>', 'async function save() {}'],
+    ['<UButton :icon="favoriteBusy ? \'i-lucide-loader-circle\' : \'i-lucide-heart\'" @click="save">Save</UButton>', 'async function save() {}'],
+    ['<UForm @submit="save"><UButton type="submit" loading-auto>Save</UButton></UForm>', 'async function save() {}'],
+  ])('passes: %s', async (tpl, script) => {
+    expect((await runTemplate(pendingUiFeedbackRule, tpl, script)).passed).toBe(true);
   });
 });
 
-describe('STATES_006 - Transition Animations Present', () => {
-  it('passes when v-if is present and Vue Transition component is used', () => {
-    const ctx: AuditContext = {
-      root: '/test',
-      files: [],
-      vueFiles: [
-        {
-          filePath: '/test/modal.vue',
-          relativePath: 'modal.vue',
-          content: '<template><Transition><div v-if="open">Content</div></Transition></template>',
-          templateAst: '<Transition><div v-if="open">Content</div></Transition>'
-        }
-      ],
-      tsFiles: [],
-      getFilesByPattern: () => []
-    };
-
-    const result = transitionAnimationsPresentRule.check(ctx);
-    expect(result.passed).toBe(true);
-    expect(result.confidence).toBe('low');
+describe('STATES_005 success feedback after submit (suggestion)', () => {
+  it('is n/a without UForm @submit', async () => {
+    expect((await runTemplate(successFeedbackPresentRule, '<UForm />')).notApplicable).toBe(true);
   });
 
-  it('fails when v-if is used without any transition component or CSS transition', () => {
-    const ctx: AuditContext = {
-      root: '/test',
-      files: [],
-      vueFiles: [
-        {
-          filePath: '/test/modal.vue',
-          relativePath: 'modal.vue',
-          content: '<template><div v-if="open">Content</div></template>',
-          templateAst: '<div v-if="open">Content</div>'
-        }
-      ],
-      tsFiles: [],
-      getFilesByPattern: () => []
-    };
-
-    const result = transitionAnimationsPresentRule.check(ctx);
-    expect(result.passed).toBe(false);
-    expect(result.confidence).toBe('low');
-    expect(result.violations).toHaveLength(1);
+  it('passes with toast, redirect, emit, or UAlert and suggests otherwise', async () => {
+    expect((await runTemplate(successFeedbackPresentRule, '<UForm @submit="save" />', 'const toast = useToast()')).passed).toBe(true);
+    expect((await runTemplate(successFeedbackPresentRule, '<UForm @submit="save" />', 'navigateTo("/done")')).passed).toBe(true);
+    expect((await runTemplate(successFeedbackPresentRule, '<UForm @submit="save" />', 'emit("saved")')).passed).toBe(true);
+    expect((await runTemplate(successFeedbackPresentRule, '<UForm @submit="save" /><UAlert title="Saved" />')).passed).toBe(true);
+    expect((await runTemplate(successFeedbackPresentRule, '<UForm @submit="save" />', 'async function save() { await $fetch("/api") }')).passed).toBe(false);
   });
 });

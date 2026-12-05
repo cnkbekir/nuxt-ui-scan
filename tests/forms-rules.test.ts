@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import { uFormSchemaRule } from '../src/rules/forms/u-form-schema.js';
+import { formErrorHandlingRule } from '../src/rules/forms/form-error-handling.js';
+import { inputTypesPresentRule } from '../src/rules/forms/input-types-present.js';
+import { requiredFieldsMarkedRule } from '../src/rules/forms/required-fields-marked.js';
+import { submitButtonPresentRule } from '../src/rules/forms/submit-button-present.js';
+import { placeholderNotLabelRule } from '../src/rules/forms/placeholder-not-label.js';
+import { run, runTemplate, sfc } from './helpers.js';
+
+const FIELD = '<UFormField label="Email" name="email"><UInput v-model="state.email" type="email" /></UFormField>';
+
+describe('FORMS_001 UForm validation', () => {
+  it('does not count UFormField as a form (old regex false positive)', async () => {
+    const r = await runTemplate(uFormSchemaRule, `<UForm :schema="schema" :state="state">${FIELD}${FIELD}</UForm>`);
+    expect(r.passed).toBe(true);
+  });
+
+  it('flags UForm without schema or validate', async () => {
+    const r = await runTemplate(uFormSchemaRule, `<UForm :state="state">${FIELD}</UForm>`);
+    expect(r.violations).toHaveLength(1);
+  });
+
+  it('accepts :validate and is n/a without forms', async () => {
+    expect((await runTemplate(uFormSchemaRule, '<UForm :validate="v" :state="s" />')).passed).toBe(true);
+    expect((await runTemplate(uFormSchemaRule, FIELD)).notApplicable).toBe(true);
+  });
+});
+
+describe('FORMS_002 validation errors displayed', () => {
+  it('flags validated form whose fields have no name', async () => {
+    const r = await runTemplate(formErrorHandlingRule, '<UForm :schema="s" :state="st"><UFormField label="A"><UInput v-model="st.a" /></UFormField></UForm>');
+    expect(r.passed).toBe(false);
+  });
+
+  it.each([
+    `<UForm :schema="s" :state="st">${FIELD}</UForm>`,
+    '<UForm :schema="s" :state="st" @error="onError"><UInput v-model="st.a" /></UForm>',
+    '<UForm :state="st"><UInput v-model="st.a" /></UForm>',
+  ])('passes: %s', async (tpl) => {
+    const r = await runTemplate(formErrorHandlingRule, tpl);
+    expect(r.passed).toBe(true);
+  });
+});
+
+describe('FORMS_003 semantic input types', () => {
+  it('flags email/password/url fields typed as text', async () => {
+    const r = await runTemplate(
+      inputTypesPresentRule,
+      '<UInput v-model="state.email" /><UInput v-model="form.password" /><UFormField name="website"><UInput v-model="x" /></UFormField>'
+    );
+    expect(r.violations).toHaveLength(3);
+    expect(r.violations[0].fixSuggestion).toContain('type="email"');
+  });
+
+  it.each([
+    '<UInput v-model="state.email" type="email" />',
+    '<UInput v-model="pw" :type="show ? \'text\' : \'password\'" />',
+    '<UInput v-model="state.name" />',
+    '<UInput v-model="q" icon="i-lucide-search" placeholder="Filter emails…" />',
+    '<input v-model="hp.website" tabindex="-1">',
+  ])('passes: %s', async (tpl) => {
+    expect((await runTemplate(inputTypesPresentRule, tpl)).passed).toBe(true);
+  });
+});
+
+describe('FORMS_004 required fields (suggestion)', () => {
+  it('suggests when no field is required', async () => {
+    expect((await runTemplate(requiredFieldsMarkedRule, `<UForm :schema="s" :state="st">${FIELD}</UForm>`)).passed).toBe(false);
+  });
+  it('passes when a field is required', async () => {
+    const tpl = '<UForm :schema="s" :state="st"><UFormField label="A" name="a" required><UInput /></UFormField></UForm>';
+    expect((await runTemplate(requiredFieldsMarkedRule, tpl)).passed).toBe(true);
+  });
+});
+
+describe('FORMS_005 forms can be submitted', () => {
+  it('flags submit button without @submit', async () => {
+    const r = await runTemplate(submitButtonPresentRule, '<UForm :schema="s" :state="st"><UButton type="submit" label="Go" /></UForm>');
+    expect(r.violations[0].fixSuggestion).toContain('@submit');
+  });
+
+  it('flags @submit without a submit control', async () => {
+    const r = await runTemplate(submitButtonPresentRule, '<UForm :state="st" @submit="save"><UButton label="Go" @click="noop" /></UForm>');
+    expect(r.passed).toBe(false);
+  });
+
+  it.each([
+    '<UForm :state="st" @submit="save"><UButton type="submit" label="Go" /></UForm>',
+    '<UForm :state="st" @submit="save"><button>Go</button></UForm>',
+    '<UForm id="f" :state="st" @submit="save" /><UButton form="f" type="submit" label="Go" />',
+    '<UForm ref="form" :state="st" @submit="save" /><UButton label="Go" @click="form.submit()" />',
+  ])('passes: %s', async (tpl) => {
+    expect((await runTemplate(submitButtonPresentRule, tpl)).passed).toBe(true);
+  });
+
+  it('passes when form="id" submit button lives in another component', async () => {
+    const r = await run(submitButtonPresentRule, {
+      'components/Form.vue': sfc('<UForm id="location-form" :state="st" @submit="save"><UInput /></UForm>'),
+      'components/Modal.vue': sfc('<UModal><Form /><template #footer><UButton form="location-form" type="submit" label="Save" /></template></UModal>'),
+    });
+    expect(r.passed).toBe(true);
+  });
+});
+
+describe('FORMS_006 placeholder is not a label', () => {
+  it('flags placeholder-only inputs', async () => {
+    expect((await runTemplate(placeholderNotLabelRule, '<UInput v-model="q" placeholder="Name" />')).passed).toBe(false);
+  });
+
+  it.each([
+    '<UFormField label="Name"><UInput v-model="q" placeholder="Ada" /></UFormField>',
+    '<UInput v-model="q" placeholder="Search" aria-label="Search" />',
+    '<UInput v-model="q" />',
+  ])('passes: %s', async (tpl) => {
+    expect((await runTemplate(placeholderNotLabelRule, tpl)).passed).toBe(true);
+  });
+});

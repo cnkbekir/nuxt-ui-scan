@@ -1,59 +1,58 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import {
+  findElements,
+  getStaticProp,
+  hasProp,
+  hasSpreadProps,
+  hasTextContent,
+  isTag,
+  normalizeTag,
+  templateFiles,
+} from '../../core/template.js';
+import { elementViolation, result } from '../helpers.js';
+
+const ID = 'A11Y_001';
+const ICON_PROPS = ['icon', 'leading-icon', 'trailing-icon', 'avatar'];
+const NAME_PROPS = ['aria-label', 'aria-labelledby', 'label', 'title'];
+const ICON_TAGS = new Set(['UIcon', 'Icon', 'svg', 'NuxtIcon', 'img']);
 
 export const buttonAriaLabelRule: Rule = {
-  id: 'A11Y_001',
-  name: 'Button Accessibility Labels',
+  id: ID,
+  name: 'Icon-only Buttons Have Accessible Names',
   category: 'accessibility',
+  kind: 'check',
   weight: 10,
-  description: 'Inspects <UButton> elements with icon prop but no inner text content, verifying aria-label is set.',
+  description: 'Icon-only <UButton> and <button> elements must have an aria-label, label, or visible text.',
   check: (ctx: AuditContext): RuleResult => {
     const violations: RuleViolation[] = [];
 
-    for (const file of ctx.vueFiles) {
-      if (!file.templateAst) continue;
+    for (const file of templateFiles(ctx.vueFiles)) {
+      const buttons = findElements(file.templateAst, (el) => isTag(el, 'UButton', 'button'));
+      for (const { el } of buttons) {
+        if (hasSpreadProps(el) || hasProp(el, ...NAME_PROPS)) continue;
+        if (getStaticProp(el, 'aria-hidden') === 'true') continue;
+        if (hasTextContent(el)) continue;
 
-      const buttonRegex = /<(?:UButton|u-button)([^>]*)(\/?)>/g;
-      let match;
-
-      while ((match = buttonRegex.exec(file.templateAst)) !== null) {
-        const attributes = match[1];
-        const isSelfClosing = match[2] === '/';
-        
-        if (attributes.includes('icon=') || attributes.includes(':icon=')) {
-          let hasContent = false;
-          if (!isSelfClosing) {
-            const closingTagIndex = file.templateAst.indexOf('</', match.index + match[0].length);
-            if (closingTagIndex !== -1) {
-              const contentBetween = file.templateAst.substring(match.index + match[0].length, closingTagIndex);
-              if (contentBetween.trim().length > 0) {
-                hasContent = true;
-              }
-            }
-          }
-
-          if (!hasContent) {
-            if (!attributes.includes('aria-label=') && !attributes.includes(':aria-label=') && !attributes.includes('label=') && !attributes.includes(':label=')) {
-              const lines = file.templateAst.substring(0, match.index).split('\n');
-              const line = lines.length;
-
-              violations.push({
-                filePath: file.filePath,
-                line,
-                evidence: match[0],
-                fixSuggestion: 'Add an aria-label or label prop to icon-only buttons for accessibility.'
-              });
-            }
-          }
+        if (isTag(el, 'UButton')) {
+          if (!hasProp(el, ...ICON_PROPS) && el.children.length === 0) continue; // nothing rendered; not an icon button
+        } else {
+          const onlyIcons =
+            el.children.length > 0 &&
+            el.children.every((c: any) => c.type === 3 || (c.type === 2 && !c.content.trim()) || (c.type === 1 && ICON_TAGS.has(normalizeTag(c.tag))));
+          if (!onlyIcons) continue;
         }
+
+        violations.push(
+          elementViolation(
+            file,
+            el,
+            'Icon-only buttons are announced as "button" with no purpose. Add aria-label="…" (or a label prop / visible text).'
+          )
+        );
       }
     }
 
-    return {
-      ruleId: 'A11Y_001',
-      passed: violations.length === 0,
-      confidence: 'high',
-      violations
-    };
-  }
+    return result(ID, violations, 'high');
+  },
 };

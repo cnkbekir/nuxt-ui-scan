@@ -1,0 +1,68 @@
+import type { Node } from '@babel/types';
+import type { ElementNode } from '../core/template.js';
+import { elementLine, startTagSource } from '../core/template.js';
+import { nodeSource } from '../core/script.js';
+import type { ParsedFile, ScriptBlock } from '../types/context.js';
+import type { Confidence, RuleResult, RuleViolation } from '../types/rule.js';
+
+export function result(ruleId: string, violations: RuleViolation[], confidence: Confidence = 'high'): RuleResult {
+  return { ruleId, passed: violations.length === 0, confidence, violations };
+}
+
+export function pass(ruleId: string, confidence: Confidence = 'high'): RuleResult {
+  return { ruleId, passed: true, confidence, violations: [] };
+}
+
+/** The rule does not apply to this project; excluded from scoring. */
+export function notApplicable(ruleId: string): RuleResult {
+  return { ruleId, passed: true, confidence: 'high', violations: [], notApplicable: true };
+}
+
+export function elementViolation(file: ParsedFile, el: ElementNode, fixSuggestion: string, evidence?: string): RuleViolation {
+  return {
+    filePath: file.filePath,
+    line: elementLine(el),
+    column: el.loc.start.column,
+    evidence: evidence ?? startTagSource(el),
+    fixSuggestion,
+  };
+}
+
+export function nodeViolation(
+  file: ParsedFile,
+  block: ScriptBlock,
+  node: Node,
+  fixSuggestion: string,
+  evidence?: string
+): RuleViolation {
+  return {
+    filePath: file.filePath,
+    line: node.loc?.start.line,
+    column: node.loc ? node.loc.start.column + 1 : undefined,
+    evidence: evidence ?? nodeSource(block, node),
+    fixSuggestion,
+  };
+}
+
+export function projectViolation(filePath: string, evidence: string, fixSuggestion: string): RuleViolation {
+  return { filePath, evidence, fixSuggestion };
+}
+
+/** Preferred target file for project-level findings (app.vue, App.vue, default layout). */
+export function rootComponentPath(files: ParsedFile[], fallback = 'app.vue'): string {
+  const candidates = ['app.vue', 'app/app.vue', 'src/app.vue', 'layouts/default.vue', 'app/layouts/default.vue'];
+  for (const c of candidates) {
+    const f = files.find((x) => x.relativePath.toLowerCase() === c);
+    if (f) return f.filePath;
+  }
+  return files.find((f) => f.kind === 'vue')?.filePath ?? fallback;
+}
+
+/** Test, story and tooling files should not be audited as production UI code. */
+export function isNonProductionFile(relativePath: string): boolean {
+  return (
+    /(^|\/)(tests?|__tests__|e2e|cypress|playwright|scripts|\.storybook|stories)\//.test(relativePath) ||
+    /\.(test|spec|stories|story)\.[a-z]+$/.test(relativePath) ||
+    /(^|\/)[^/]+\.config\.[a-z]+$/.test(relativePath)
+  );
+}

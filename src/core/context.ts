@@ -1,49 +1,55 @@
+import path from 'node:path';
 import type { AuditContext, FrameworkType, ParsedFile } from '../types/context.js';
-import { scanFiles } from './parser.js';
+import { parseFile, scanFiles } from './parser.js';
+
+export interface CreateContextOptions {
+  framework?: FrameworkType;
+  ignore?: string[];
+}
 
 export async function createContext(
   root: string,
-  frameworkOverride?: FrameworkType
+  frameworkOrOptions?: FrameworkType | CreateContextOptions
 ): Promise<AuditContext> {
-  const files = await scanFiles(root);
+  const opts: CreateContextOptions =
+    typeof frameworkOrOptions === 'string' ? { framework: frameworkOrOptions } : (frameworkOrOptions ?? {});
+  const files = await scanFiles(root, opts.ignore);
+  return buildContext(root, files, opts.framework);
+}
 
-  const vueFiles = files.filter((f) => f.relativePath.endsWith('.vue'));
-  const tsFiles = files.filter(
-    (f) => f.relativePath.endsWith('.ts') && !f.relativePath.endsWith('.d.ts')
+/**
+ * Builds an audit context from in-memory files (`relativePath -> content`).
+ * Used by tests and programmatic callers.
+ */
+export function createContextFromFiles(
+  sources: Record<string, string>,
+  framework?: FrameworkType,
+  root = '/project'
+): AuditContext {
+  const files = Object.entries(sources).map(([rel, content]) =>
+    parseFile(path.posix.join(root, rel), rel, content)
   );
+  return buildContext(root, files, framework);
+}
 
-  let framework: FrameworkType = frameworkOverride ?? 'unknown';
+export function buildContext(root: string, files: ParsedFile[], frameworkOverride?: FrameworkType): AuditContext {
+  const vueFiles = files.filter((f) => f.kind === 'vue');
+  const tsFiles = files.filter((f) => f.kind === 'script');
 
-  if (!frameworkOverride || frameworkOverride === 'unknown') {
-    const pkgFile = files.find((f) => f.relativePath === 'package.json');
-    const hasNuxtConfig = files.some((f) =>
-      /nuxt\.config\.(ts|js|mjs|cjs)$/i.test(f.relativePath)
-    );
-
-    let hasNuxtDep = false;
-    let hasVueDep = false;
-
-    if (pkgFile) {
-      try {
-        const pkg = JSON.parse(pkgFile.content);
-        const deps = { ...pkg.dependencies, ...pkg.devDependencies };
-        hasNuxtDep = Boolean(deps.nuxt || deps['@nuxt/kit'] || deps['@nuxt/module-builder']);
-        hasVueDep = Boolean(deps.vue || deps['@nuxt/ui'] || deps['@nuxt/ui-vue']);
-      } catch {
-        // Fallback string matching if package.json fails to parse
-        hasNuxtDep = pkgFile.content.includes('"nuxt"') || pkgFile.content.includes('"@nuxt/kit"');
-        hasVueDep = pkgFile.content.includes('"vue"') || pkgFile.content.includes('"@nuxt/ui"');
-      }
-    }
-
-    if (hasNuxtConfig || hasNuxtDep) {
-      framework = 'nuxt';
-    } else if (hasVueDep || vueFiles.length > 0) {
-      framework = 'vue-spa';
+  let packageJson: Record<string, any> | undefined;
+  const pkgFile = files.find((f) => f.relativePath === 'package.json');
+  if (pkgFile) {
+    try {
+      packageJson = JSON.parse(pkgFile.content.replace(/^\uFEFF/, ''));
+    } catch {
+      packageJson = undefined;
     }
   }
 
-  const isNuxt = framework === 'nuxt';
+  let framework: FrameworkType = frameworkOverride ?? 'unknown';
+  if (!frameworkOverride || frameworkOverride === 'unknown') {
+    framework = detectFramework(files, packageJson, vueFiles.length);
+  }
 
   return {
     root,
@@ -51,7 +57,8 @@ export async function createContext(
     vueFiles,
     tsFiles,
     framework,
-    isNuxt,
+    isNuxt: framework === 'nuxt',
+    packageJson,
     getFilesByPattern(pattern: string | RegExp): ParsedFile[] {
       if (typeof pattern === 'string') {
         return files.filter((f) => f.relativePath.includes(pattern));
@@ -59,4 +66,15 @@ export async function createContext(
       return files.filter((f) => pattern.test(f.relativePath));
     },
   };
+}
+
+function detectFramework(files: ParsedFile[], pkg: Record<string, any> | undefined, vueCount: number): FrameworkType {
+  const hasNuxtConfig = files.some((f) => /(^|\/)nuxt\.config\.(ts|js|mjs|cjs|mts)$/i.test(f.relativePath));
+  const deps = { ...(pkg?.dependencies ?? {}), ...(pkg?.devDependencies ?? {}) };
+  const hasNuxtDep = Boolean(deps.nuxt || deps['nuxt-nightly'] || deps['@nuxt/kit']);
+  const hasVueDep = Boolean(deps.vue || deps['@nuxt/ui']);
+
+  if (hasNuxtConfig || hasNuxtDep) return 'nuxt';
+  if (hasVueDep || vueCount > 0) return 'vue-spa';
+  return 'unknown';
 }

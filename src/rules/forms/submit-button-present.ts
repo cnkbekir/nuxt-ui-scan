@@ -1,50 +1,70 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import type { ElementNode } from '../../core/template.js';
+import { findElements, getStaticProp, hasEvent, hasSpreadProps, isTag, templateFiles } from '../../core/template.js';
+import { scriptSource } from '../../core/script.js';
+import { elementViolation, notApplicable, result } from '../helpers.js';
+
+const ID = 'FORMS_005';
+
+function isSubmitControl(el: ElementNode): boolean {
+  if (isTag(el, 'UButton')) return getStaticProp(el, 'type') === 'submit';
+  if (el.tag === 'button') {
+    const type = getStaticProp(el, 'type');
+    return type === undefined || type === 'submit';
+  }
+  if (el.tag === 'input') return getStaticProp(el, 'type') === 'submit';
+  return false;
+}
 
 export const submitButtonPresentRule: Rule = {
-  id: 'FORMS_005',
-  name: 'Submit Button Present',
+  id: ID,
+  name: 'Forms Can Be Submitted',
   category: 'forms',
+  kind: 'check',
   weight: 8,
-  description: 'Checks that forms have a submit button with proper type attribute.',
+  description:
+    'A <UForm> with @submit needs a submit control (type="submit") so Enter and the button work; a submit button without @submit does nothing.',
   check: (ctx: AuditContext): RuleResult => {
     const violations: RuleViolation[] = [];
+    let forms = 0;
 
-    for (const file of ctx.vueFiles) {
-      if (!file.templateAst) continue;
+    const files = templateFiles(ctx.vueFiles);
+    const externalFormIds = new Set(
+      files.flatMap((f) =>
+        findElements(f.templateAst, (e) => getStaticProp(e, 'form') !== undefined).map(({ el }) => getStaticProp(el, 'form')!)
+      )
+    );
 
-      const formRegex = /<(?:UForm|u-form)([^>]*)>/g;
-      let match: RegExpExecArray | null;
+    for (const file of files) {
+      const fileSource = `${file.template ?? ''}\n${scriptSource(file)}`;
+      const programmaticSubmit = /\.submit\s*\(/.test(fileSource);
 
-      while ((match = formRegex.exec(file.templateAst)) !== null) {
-        const formAttributes = match[1];
+      for (const { el: form } of findElements(file.templateAst, (e) => isTag(e, 'UForm'))) {
+        forms++;
+        if (hasSpreadProps(form)) continue;
+        const hasSubmitHandler = hasEvent(form, 'submit');
+        const id = getStaticProp(form, 'id');
+        const hasSubmitControl =
+          findElements(form, (e) => isSubmitControl(e)).length > 0 || (id !== undefined && externalFormIds.has(id));
 
-        const hasSubmitButton = /<(?:UButton|u-button|button)[^>]*\b(?:v-bind:type|:type|type)=["'](?:['"])?submit/i.test(file.templateAst);
-        const hasSubmitHandler = formAttributes.includes('@submit=') || formAttributes.includes('v-on:submit=');
-
-        if (!hasSubmitButton || !hasSubmitHandler) {
-          const lines = file.templateAst.substring(0, match.index).split('\n');
-          const line = lines.length;
-
-          const missing: string[] = [];
-          if (!hasSubmitButton) missing.push('a submit button with type="submit"');
-          if (!hasSubmitHandler) missing.push('a @submit event handler on <UForm>');
-
-          violations.push({
-            filePath: file.filePath,
-            line,
-            evidence: match[0],
-            fixSuggestion: `Ensure the form has ${missing.join(' and ')}.`
-          });
+        if (hasSubmitHandler && !hasSubmitControl && !programmaticSubmit) {
+          violations.push(
+            elementViolation(
+              file,
+              form,
+              'No submit control found. Add <UButton type="submit"> inside the form (or form="id" on an external button) so Enter and clicks submit it.'
+            )
+          );
+        } else if (!hasSubmitHandler && hasSubmitControl) {
+          violations.push(
+            elementViolation(file, form, 'The form has a submit button but no @submit handler, so submitting does nothing. Add @submit="onSubmit".')
+          );
         }
       }
     }
 
-    return {
-      ruleId: 'FORMS_005',
-      passed: violations.length === 0,
-      confidence: 'high',
-      violations
-    };
-  }
+    if (forms === 0) return notApplicable(ID);
+    return result(ID, violations, 'medium');
+  },
 };

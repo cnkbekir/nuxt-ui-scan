@@ -1,32 +1,50 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import { directiveExp, findElements, getDirective, getEvent, getStaticProp, hasEvent, hasProp, templateFiles } from '../../core/template.js';
+import { elementViolation, notApplicable, result } from '../helpers.js';
+
+const ID = 'A11Y_007';
+
+const STATIC_TAGS = new Set([
+  'div', 'span', 'li', 'ul', 'ol', 'p', 'td', 'tr', 'th', 'img', 'i', 'section', 'article',
+  'header', 'footer', 'aside', 'main', 'figure', 'svg', 'strong', 'em', 'small', 'dd', 'dt',
+]);
 
 export const keyboardNavAvailableRule: Rule = {
-  id: 'A11Y_007',
-  name: 'Keyboard Navigation Available',
+  id: ID,
+  name: 'Clickable Elements Are Keyboard Accessible',
   category: 'accessibility',
+  kind: 'check',
   weight: 8,
-  description: 'Checks for keyboard event handlers or defineShortcuts usage.',
+  description:
+    'Non-interactive elements (div, span, li, …) with @click must be focusable (tabindex) and respond to the keyboard (@keydown) — or be a <button>/<UButton>.',
   check: (ctx: AuditContext): RuleResult => {
+    const files = templateFiles(ctx.vueFiles);
+    if (files.length === 0) return notApplicable(ID);
     const violations: RuleViolation[] = [];
-    const keyboardPattern = /(?:@keydown|@keyup|@keypress|v-on:keydown|v-on:keyup|v-on:keypress|defineShortcuts|onKeydown|onKeyup)/i;
 
-    const hasKeyboardNav = ctx.files.some((file) => keyboardPattern.test(file.content));
-
-    if (!hasKeyboardNav && ctx.vueFiles.length > 0) {
-      const targetFile = ctx.vueFiles[0];
-      violations.push({
-        filePath: targetFile.filePath,
-        evidence: 'No keyboard event handlers (@keydown, @keyup, @keypress) or defineShortcuts() found in project code.',
-        fixSuggestion: 'Implement keyboard navigation event handlers (@keydown, @keyup) or use Nuxt UI\'s defineShortcuts() composable for accessible keyboard shortcuts.'
+    for (const file of files) {
+      const offenders = findElements(file.templateAst, (el) => {
+        if (!STATIC_TAGS.has(el.tag)) return false;
+        const click = getEvent(el, 'click');
+        if (!click || !directiveExp(click)) return false; // `@click.stop` only stops propagation
+        if (getStaticProp(el, 'aria-hidden') === 'true') return false;
+        if (getDirective(el, 'html')) return false; // click delegation for injected HTML links
+        const focusable = hasProp(el, 'tabindex');
+        const keyboard = hasEvent(el, 'keydown', 'keyup', 'keypress');
+        return !(focusable && keyboard);
       });
+      for (const { el } of offenders) {
+        violations.push(
+          elementViolation(
+            file,
+            el,
+            'Use <UButton>/<button> instead, or add role="button", tabindex="0" and @keydown.enter/@keydown.space handlers.'
+          )
+        );
+      }
     }
 
-    return {
-      ruleId: 'A11Y_007',
-      passed: violations.length === 0,
-      confidence: 'medium',
-      violations
-    };
-  }
+    return result(ID, violations, 'high');
+  },
 };

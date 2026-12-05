@@ -1,46 +1,45 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import { findElements, hasEvent, hasProp, hasSpreadProps, isTag, templateFiles } from '../../core/template.js';
+import { elementViolation, notApplicable, result } from '../helpers.js';
+
+const ID = 'FORMS_002';
 
 export const formErrorHandlingRule: Rule = {
-  id: 'FORMS_002',
-  name: 'Form Error Handling',
+  id: ID,
+  name: 'Validation Errors Are Displayed',
   category: 'forms',
+  kind: 'check',
   weight: 10,
-  description: 'Checks if UForm uses @error event handler or UFormField displays errors.',
+  description:
+    'A validated <UForm> must surface errors: Nuxt UI shows them on <UFormField name="…"> (matched by name) or via an @error handler.',
   check: (ctx: AuditContext): RuleResult => {
     const violations: RuleViolation[] = [];
+    let validatedForms = 0;
 
-    for (const file of ctx.vueFiles) {
-      if (!file.templateAst) continue;
+    for (const file of templateFiles(ctx.vueFiles)) {
+      for (const { el: form } of findElements(file.templateAst, (e) => isTag(e, 'UForm'))) {
+        if (!hasProp(form, 'schema', 'validate')) continue;
+        validatedForms++;
+        if (hasSpreadProps(form) || hasEvent(form, 'error')) continue;
 
-      const formRegex = /<(?:UForm|u-form)([^>]*)>/g;
-      let match: RegExpExecArray | null;
+        const fields = findElements(form, (e) => isTag(e, 'UFormField', 'UFormGroup'));
+        const surfacesErrors = fields.some(({ el }) => hasSpreadProps(el) || hasProp(el, 'name', 'error'));
+        if (surfacesErrors) continue;
 
-      const hasFormField = /<(?:UFormField|u-form-field)[\s/>]/i.test(file.templateAst);
-
-      while ((match = formRegex.exec(file.templateAst)) !== null) {
-        const attributes = match[1];
-        const hasErrorEvent = attributes.includes('@error=') || attributes.includes('v-on:error=');
-
-        if (!hasErrorEvent && !hasFormField) {
-          const lines = file.templateAst.substring(0, match.index).split('\n');
-          const line = lines.length;
-
-          violations.push({
-            filePath: file.filePath,
-            line,
-            evidence: match[0],
-            fixSuggestion: 'Add an @error event handler to <UForm> or wrap input fields in <UFormField> to handle and display validation errors.'
-          });
-        }
+        violations.push(
+          elementViolation(
+            file,
+            form,
+            fields.length === 0
+              ? 'Wrap inputs in <UFormField name="field"> so validation messages appear, or handle @error.'
+              : 'None of the <UFormField> children has a name prop, so validation messages are never shown. Add name="field" matching the schema keys.'
+          )
+        );
       }
     }
 
-    return {
-      ruleId: 'FORMS_002',
-      passed: violations.length === 0,
-      confidence: 'high',
-      violations
-    };
-  }
+    if (validatedForms === 0) return notApplicable(ID);
+    return result(ID, violations, 'high');
+  },
 };

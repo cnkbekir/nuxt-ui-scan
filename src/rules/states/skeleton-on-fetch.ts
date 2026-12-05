@@ -1,43 +1,33 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import { nodeViolation, notApplicable, result } from '../helpers.js';
+import { findFetchUsages, readsKey } from './fetch.js';
+
+const ID = 'STATES_001';
 
 export const skeletonOnFetchRule: Rule = {
-  id: 'STATES_001',
-  name: 'Skeleton Loading States',
+  id: ID,
+  name: 'Loading State For Non-blocking Fetches',
   category: 'states',
+  kind: 'check',
   weight: 10,
-  description: 'Checks files using useFetch / useAsyncData to see if pending or status is destructured, or <USkeleton> is referenced.',
+  description:
+    'Lazy or non-awaited useFetch/useAsyncData calls render before data arrives; read pending/status and show a <USkeleton> or loading prop.',
   check: (ctx: AuditContext): RuleResult => {
-    const violations: RuleViolation[] = [];
+    const usages = findFetchUsages(ctx).filter((u) => u.lazy || !u.awaited);
+    if (usages.length === 0) return notApplicable(ID);
 
-    for (const file of ctx.vueFiles) {
-      const scriptContent = [file.scriptSetupContent, file.scriptContent].filter(Boolean).join('\n');
-      
-      if (!scriptContent.includes('useFetch') && !scriptContent.includes('useAsyncData')) {
-        continue;
-      }
+    const violations: RuleViolation[] = usages
+      .filter((u) => !readsKey(u, ['pending', 'status', 'asyncStatus', 'isLoading', 'isPending', 'isFetching']))
+      .map((u) =>
+        nodeViolation(
+          u.file,
+          u.block,
+          u.call,
+          `${u.name}() does not block rendering here, but its loading state is never read. Destructure { status } and show <USkeleton> / :loading while status === 'pending'.`
+        )
+      );
 
-      const hasLoadingState = scriptContent.includes('pending') || scriptContent.includes('status');
-      const hasSkeletonTemplate = file.templateAst && (file.templateAst.includes('<USkeleton') || file.templateAst.includes('<u-skeleton'));
-
-      if (!hasLoadingState && !hasSkeletonTemplate) {
-        const lines = file.content.split('\n');
-        const fetchLine = lines.findIndex(l => l.includes('useFetch') || l.includes('useAsyncData'));
-        
-        violations.push({
-          filePath: file.filePath,
-          line: fetchLine !== -1 ? fetchLine + 1 : undefined,
-          evidence: fetchLine !== -1 ? lines[fetchLine].trim() : 'useFetch / useAsyncData used without loading state',
-          fixSuggestion: 'Destructure `pending` or `status` from your fetch composable, and display a <USkeleton> while loading.'
-        });
-      }
-    }
-
-    return {
-      ruleId: 'STATES_001',
-      passed: violations.length === 0,
-      confidence: 'medium',
-      violations
-    };
-  }
+    return result(ID, violations, 'high');
+  },
 };

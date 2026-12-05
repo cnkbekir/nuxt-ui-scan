@@ -1,60 +1,60 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import type { ElementNode } from '../../core/template.js';
+import { directiveExp, findElements, getEvent, getProp, getStaticProp, isTag, templateFiles } from '../../core/template.js';
+import { asyncFunctionNames } from '../../core/script.js';
+import { elementViolation, notApplicable, result } from '../helpers.js';
+
+const ID = 'STATES_004';
+
+function callsAsync(handler: string | undefined, asyncNames: Set<string>): boolean {
+  if (!handler) return false;
+  if (/^\s*async\b/.test(handler) || /\bawait\b/.test(handler)) return true;
+  const ids = handler.match(/[A-Za-z_$][\w$]*/g) ?? [];
+  return ids.some((id) => asyncNames.has(id));
+}
+
+const PENDING_FLAG = /(loading|pending|busy|submitting|saving|processing|uploading)/i;
+
+function showsPending(el: ElementNode): boolean {
+  if (getProp(el, 'loading') || getProp(el, 'loading-auto') || getProp(el, 'disabled')?.kind === 'bound') return true;
+  // A bound prop driven by a pending flag (e.g. :icon="busy ? 'i-lucide-loader' : 'i-lucide-heart'").
+  return el.props.some((p: any) => p.type === 7 && p.name === 'bind' && PENDING_FLAG.test(p.exp?.content ?? ''));
+}
 
 export const pendingUiFeedbackRule: Rule = {
-  id: 'STATES_004',
-  name: 'Pending UI Feedback',
+  id: ID,
+  name: 'Async Buttons Show Pending State',
   category: 'states',
+  kind: 'check',
   weight: 8,
-  description: 'Checks that UButton components use :loading prop for async operations.',
+  description:
+    'Buttons that trigger async work (click handlers or a UForm async @submit) should use loading-auto or :loading to prevent double submits.',
   check: (ctx: AuditContext): RuleResult => {
     const violations: RuleViolation[] = [];
+    let candidates = 0;
+    const fix = 'Add loading-auto (Nuxt UI tracks the promise for you) or bind :loading to a pending flag.';
 
-    for (const file of ctx.vueFiles) {
-      const template = file.templateAst || '';
+    for (const file of templateFiles(ctx.vueFiles)) {
+      const asyncNames = asyncFunctionNames(file);
 
-      const hasButton = template.includes('<UButton') || template.includes('<u-button');
-      if (!hasButton) {
-        continue;
+      for (const { el } of findElements(file.templateAst, (e) => isTag(e, 'UButton'))) {
+        if (!callsAsync(directiveExp(getEvent(el, 'click')), asyncNames)) continue;
+        candidates++;
+        if (!showsPending(el)) violations.push(elementViolation(file, el, fix));
       }
 
-      const scriptContent = [file.scriptSetupContent, file.scriptContent].filter(Boolean).join('\n');
-      const hasAsyncOperations = /\b(useFetch|useAsyncData|\$fetch|async|await)\b/.test(scriptContent);
-
-      if (!hasAsyncOperations) {
-        continue;
-      }
-
-      const buttonRegex = /<(?:UButton|u-button)([^>]*)>/g;
-      let match;
-      let hasLoadingProp = false;
-
-      while ((match = buttonRegex.exec(template)) !== null) {
-        const attributes = match[1];
-        if (attributes.includes(':loading=') || attributes.includes(' loading=') || attributes.includes(' :loading ') || /\b:?loading\b/.test(attributes)) {
-          hasLoadingProp = true;
-          break;
+      for (const { el: form } of findElements(file.templateAst, (e) => isTag(e, 'UForm'))) {
+        if (!callsAsync(directiveExp(getEvent(form, 'submit')), asyncNames)) continue;
+        if (showsPending(form)) continue; // e.g. :disabled on the form
+        for (const { el } of findElements(form, (e) => isTag(e, 'UButton') && getStaticProp(e, 'type') === 'submit')) {
+          candidates++;
+          if (!showsPending(el)) violations.push(elementViolation(file, el, fix));
         }
-      }
-
-      if (!hasLoadingProp) {
-        const lines = file.content.split('\n');
-        const buttonLineIndex = lines.findIndex(l => l.includes('<UButton') || l.includes('<u-button'));
-
-        violations.push({
-          filePath: file.filePath,
-          line: buttonLineIndex !== -1 ? buttonLineIndex + 1 : undefined,
-          evidence: buttonLineIndex !== -1 ? lines[buttonLineIndex].trim() : '<UButton> component used without :loading prop during async operations',
-          fixSuggestion: 'Bind `:loading` prop on `<UButton>` (e.g. `:loading="pending"` or `:loading="loading"`) to signal background async operations.'
-        });
       }
     }
 
-    return {
-      ruleId: 'STATES_004',
-      passed: violations.length === 0,
-      confidence: 'medium',
-      violations
-    };
-  }
+    if (candidates === 0) return notApplicable(ID);
+    return result(ID, violations, 'medium');
+  },
 };

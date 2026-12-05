@@ -1,62 +1,37 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult } from '../../types/rule.js';
+import { pass, projectViolation, result } from '../helpers.js';
+import { findErrorPage } from './error-boundary.js';
+
+const ID = 'FOUNDATION_005';
+const ROUTER_CATCH_ALL = /:pathMatch\(\.\*\)|:catchAll\(\.\*\)|path\s*:\s*['"]\*['"]|:\w+\(\.\*\)\*/;
 
 export const notFoundPageRule: Rule = {
-  id: 'FOUNDATION_005',
-  name: '404 Not Found Page',
+  id: ID,
+  name: '404 Page',
   category: 'foundation',
+  kind: 'check',
   weight: 8,
-  description: 'Checks for a catch-all route or proper 404 handling page.',
+  description: 'Unknown routes must render a helpful 404: error.vue / a catch-all page (Nuxt) or a router catch-all route (SPA).',
   check: (ctx: AuditContext): RuleResult => {
-    const hasCatchAllRoute = ctx.vueFiles.some(f => {
-      const rel = f.relativePath.replace(/\\/g, '/');
-      return (
-        /pages\/.*\[\.\.\..*\]\.vue$/i.test(rel) ||
-        (rel.includes('pages/') && rel.includes('[...')) ||
-        rel.toLowerCase().endsWith('notfound.vue') ||
-        rel.toLowerCase().endsWith('404.vue')
-      );
-    });
+    const catchAllPage = ctx.vueFiles.some((f) => /(^|\/)pages\/(.*\/)?\[\.\.\.[^\]]*\]\.vue$/.test(f.relativePath));
+    if (catchAllPage) return pass(ID);
 
-    const hasRouterCatchAll = ctx.tsFiles.some(f =>
-      f.content.includes('pathMatch') || f.content.includes('/:catchAll(.*)')
-    );
-
-    const errorFile = ctx.vueFiles.find(f => {
-      const rel = f.relativePath.replace(/\\/g, '/').toLowerCase();
-      return rel === 'error.vue' || rel === 'src/error.vue' || rel.endsWith('/error.vue');
-    }) || ctx.files.find(f => {
-      const rel = f.relativePath.replace(/\\/g, '/').toLowerCase();
-      return rel === 'error.vue' || rel === 'src/error.vue' || rel.endsWith('/error.vue');
-    });
-
-    const hasErrorHandling404 = errorFile ? (
-      errorFile.content.includes('404') || errorFile.content.includes('statusCode')
-    ) : false;
-
-    const passed = hasCatchAllRoute || hasRouterCatchAll || hasErrorHandling404;
-
-    if (!passed) {
-      return {
-        ruleId: 'FOUNDATION_005',
-        passed: false,
-        confidence: 'high',
-        violations: [
-          {
-            filePath: 'pages/[...slug].vue',
-            evidence: 'No 404 page (e.g., NotFound.vue, pages/[...slug].vue, 404.vue) or catch-all route was found.',
-            fixSuggestion: 'Create a catch-all route page (pages/[...slug].vue or NotFound.vue) or handle 404 errors.'
-          }
-        ]
-      };
+    if (ctx.isNuxt) {
+      if (findErrorPage(ctx.vueFiles)) return pass(ID);
+    } else {
+      const routerCatchAll = [...ctx.tsFiles, ...ctx.vueFiles].some((f) => f.scripts.some((b) => ROUTER_CATCH_ALL.test(b.content)));
+      if (routerCatchAll) return pass(ID);
     }
 
-    return {
-      ruleId: 'FOUNDATION_005',
-      passed: true,
-      confidence: 'high',
-      violations: []
-    };
-  }
+    return result(ID, [
+      projectViolation(
+        ctx.isNuxt ? 'error.vue' : 'src/router',
+        'No 404 handling found for unknown routes.',
+        ctx.isNuxt
+          ? 'Add error.vue (handles 404s) or pages/[...slug].vue with <UError :error="{ statusCode: 404 }" />.'
+          : "Add a catch-all route: { path: '/:pathMatch(.*)*', component: NotFound }."
+      ),
+    ]);
+  },
 };
-

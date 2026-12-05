@@ -3,6 +3,12 @@ import type { AuditContext } from './context.js';
 export type Category = 'foundation' | 'interaction' | 'states' | 'accessibility' | 'forms' | 'production';
 export type Confidence = 'high' | 'medium' | 'low';
 
+/**
+ * - `check`: a concrete, locatable defect. Affects the score.
+ * - `suggestion`: an opinionated UX recommendation. Reported, never scored.
+ */
+export type RuleKind = 'check' | 'suggestion';
+
 export interface RuleViolation {
   filePath: string;
   line?: number;
@@ -16,12 +22,17 @@ export interface RuleResult {
   passed: boolean;
   confidence: Confidence;
   violations: RuleViolation[];
+  /** The rule did not apply to this project (e.g. no forms). Excluded from scoring. */
+  notApplicable?: boolean;
+  /** Filled in by the runner. */
+  kind?: RuleKind;
 }
 
 export interface Rule {
   id: string;
   name: string;
   category: Category;
+  kind: RuleKind;
   weight: number;
   description: string;
   framework?: 'nuxt' | 'vue-spa' | 'all';

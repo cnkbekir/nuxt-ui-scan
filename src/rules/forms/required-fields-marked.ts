@@ -1,49 +1,35 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import { findElements, hasProp, isTag, templateFiles } from '../../core/template.js';
+import { elementViolation, notApplicable, result } from '../helpers.js';
+
+const ID = 'FORMS_004';
 
 export const requiredFieldsMarkedRule: Rule = {
-  id: 'FORMS_004',
+  id: ID,
   name: 'Required Fields Marked',
   category: 'forms',
-  weight: 5,
-  description: 'Checks that form fields with validation have required marking.',
+  kind: 'suggestion',
+  weight: 0,
+  description: 'Suggests marking mandatory fields with <UFormField required> so users know what they must fill in.',
   check: (ctx: AuditContext): RuleResult => {
     const violations: RuleViolation[] = [];
+    let validatedForms = 0;
 
-    for (const file of ctx.vueFiles) {
-      if (!file.templateAst) continue;
-
-      const formRegex = /<(?:UForm|u-form)([^>]*)>/g;
-      let match: RegExpExecArray | null;
-
-      while ((match = formRegex.exec(file.templateAst)) !== null) {
-        const formAttributes = match[1];
-        const hasSchema = formAttributes.includes(':schema=') || formAttributes.includes('schema=') || formAttributes.includes('v-bind:schema=');
-
-        if (!hasSchema) continue;
-
-        const hasRequiredProp = /\b:?required\b/i.test(file.templateAst);
-        const hasAsteriskLabel = /label=["'][^"']*\*[^"']*["']|\*\s*<\/|>\s*\*</i.test(file.templateAst);
-
-        if (!hasRequiredProp && !hasAsteriskLabel) {
-          const lines = file.templateAst.substring(0, match.index).split('\n');
-          const line = lines.length;
-
-          violations.push({
-            filePath: file.filePath,
-            line,
-            evidence: match[0],
-            fixSuggestion: 'Add the `required` prop to <UFormField> or include visual indicators (e.g. *) on field labels for required form fields.'
-          });
-        }
+    for (const file of templateFiles(ctx.vueFiles)) {
+      for (const { el: form } of findElements(file.templateAst, (e) => isTag(e, 'UForm'))) {
+        if (!hasProp(form, 'schema', 'validate')) continue;
+        validatedForms++;
+        const fields = findElements(form, (e) => isTag(e, 'UFormField', 'UFormGroup'));
+        if (fields.length === 0) continue;
+        if (fields.some(({ el }) => hasProp(el, 'required'))) continue;
+        violations.push(
+          elementViolation(file, form, 'Add the required prop to mandatory <UFormField>s; Nuxt UI renders the asterisk for you.')
+        );
       }
     }
 
-    return {
-      ruleId: 'FORMS_004',
-      passed: violations.length === 0,
-      confidence: 'medium',
-      violations
-    };
-  }
+    if (validatedForms === 0) return notApplicable(ID);
+    return result(ID, violations, 'low');
+  },
 };

@@ -1,50 +1,26 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult } from '../../types/rule.js';
+import { findComponent } from '../../core/template.js';
+import { notApplicable, pass, projectViolation, result, rootComponentPath } from '../helpers.js';
+
+const ID = 'FOUNDATION_001';
 
 export const uAppExistsRule: Rule = {
-  id: 'FOUNDATION_001',
+  id: ID,
   name: 'UApp Wrapper',
   category: 'foundation',
+  kind: 'check',
   weight: 15,
-  description: 'Checks if <UApp> wrapper is present in app.vue or layouts/default.vue.',
+  description: 'The app root must be wrapped in <UApp>; toasts, tooltips, modals and global config depend on it.',
   check: (ctx: AuditContext): RuleResult => {
-    // Check candidate app/layout files (case-insensitive, supporting src/ directory)
-    const appFileCandidates = ctx.vueFiles.filter(f => {
-      const lower = f.relativePath.toLowerCase();
-      return (
-        lower === 'app.vue' ||
-        lower === 'src/app.vue' ||
-        lower.endsWith('/app.vue') ||
-        lower.endsWith('layouts/default.vue')
-      );
-    });
-
-    // Check if any vue file (or candidate file) contains <UApp> or <u-app>
-    const hasUAppInAnyFile = ctx.vueFiles.some(f => 
-      f.content.includes('<UApp') || f.content.includes('<u-app')
-    );
-
-    if (!hasUAppInAnyFile) {
-      const targetPath = appFileCandidates[0]?.filePath ?? 'app.vue or src/App.vue';
-      return {
-        ruleId: 'FOUNDATION_001',
-        passed: false,
-        confidence: 'high',
-        violations: [
-          {
-            filePath: targetPath,
-            evidence: 'No <UApp> or <u-app> wrapper component found in application layout or root files.',
-            fixSuggestion: 'Wrap your root application template in a <UApp> component to enable Nuxt UI toasts, modals, and global styling.'
-          }
-        ]
-      };
-    }
-
-    return {
-      ruleId: 'FOUNDATION_001',
-      passed: true,
-      confidence: 'high',
-      violations: []
-    };
-  }
+    if (ctx.vueFiles.length === 0) return notApplicable(ID);
+    if (findComponent(ctx.vueFiles, ['UApp'])) return pass(ID);
+    return result(ID, [
+      projectViolation(
+        rootComponentPath(ctx.vueFiles),
+        'No <UApp> wrapper found in any component.',
+        'Wrap the root template (app.vue / App.vue) in <UApp>…</UApp>. Without it useToast(), overlays and tooltips do not work.'
+      ),
+    ]);
+  },
 };

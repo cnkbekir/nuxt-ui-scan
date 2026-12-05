@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import { uAppExistsRule } from '../src/rules/foundation/u-app-exists.js';
+import { errorBoundaryRule } from '../src/rules/foundation/error-boundary.js';
+import { nuxtConfigModulesRule } from '../src/rules/foundation/nuxt-config-modules.js';
+import { faviconPresentRule } from '../src/rules/foundation/favicon-present.js';
+import { notFoundPageRule } from '../src/rules/foundation/not-found-page.js';
+import { metadataConfiguredRule } from '../src/rules/foundation/metadata-configured.js';
+import { colorModeConfiguredRule } from '../src/rules/foundation/color-mode-configured.js';
+import { run, sfc } from './helpers.js';
+
+describe('FOUNDATION_001 UApp wrapper', () => {
+  it('passes with <UApp> or <u-app>', async () => {
+    expect((await run(uAppExistsRule, { 'app.vue': sfc('<UApp><NuxtPage /></UApp>') })).passed).toBe(true);
+    expect((await run(uAppExistsRule, { 'src/App.vue': sfc('<u-app><RouterView /></u-app>') })).passed).toBe(true);
+  });
+
+  it('fails when missing and is n/a without vue files', async () => {
+    expect((await run(uAppExistsRule, { 'app.vue': sfc('<NuxtPage />') })).passed).toBe(false);
+    expect((await run(uAppExistsRule, { 'package.json': '{}' })).notApplicable).toBe(true);
+  });
+});
+
+describe('FOUNDATION_002 error handling', () => {
+  it('passes in Nuxt with error.vue, app/error.vue, or NuxtErrorBoundary', async () => {
+    expect((await run(errorBoundaryRule, { 'error.vue': sfc('<UError :error="error" />') }, 'nuxt')).passed).toBe(true);
+    expect((await run(errorBoundaryRule, { 'app/error.vue': sfc('<UError :error="error" />') }, 'nuxt')).passed).toBe(true);
+    expect((await run(errorBoundaryRule, { 'app.vue': sfc('<NuxtErrorBoundary><NuxtPage /></NuxtErrorBoundary>') }, 'nuxt')).passed).toBe(true);
+  });
+
+  it('fails in Nuxt without error boundary', async () => {
+    expect((await run(errorBoundaryRule, { 'app.vue': sfc('<NuxtPage />') }, 'nuxt')).passed).toBe(false);
+  });
+
+  it('passes in Vue SPA with app.config.errorHandler or onErrorCaptured', async () => {
+    expect((await run(errorBoundaryRule, { 'src/main.ts': 'app.config.errorHandler = (err) => {}' }, 'vue-spa')).passed).toBe(true);
+    expect((await run(errorBoundaryRule, { 'src/App.vue': sfc('<RouterView />', 'onErrorCaptured(() => {})') }, 'vue-spa')).passed).toBe(true);
+  });
+
+  it('fails in Vue SPA without error handler', async () => {
+    expect((await run(errorBoundaryRule, { 'src/main.ts': 'createApp(App).mount("#app")' }, 'vue-spa')).passed).toBe(false);
+  });
+});
+
+describe('FOUNDATION_003 Nuxt UI installed and registered', () => {
+  it('is n/a without package.json and fails if dependency is missing', async () => {
+    expect((await run(nuxtConfigModulesRule, { 'app.vue': sfc('<div />') })).notApplicable).toBe(true);
+    expect((await run(nuxtConfigModulesRule, { 'package.json': JSON.stringify({ dependencies: { nuxt: '^4.0.0' } }) })).passed).toBe(false);
+  });
+
+  it('checks nuxt.config modules in Nuxt', async () => {
+    const pkg = JSON.stringify({ dependencies: { nuxt: '^4.0.0', '@nuxt/ui': '^4.0.0' } });
+    expect((await run(nuxtConfigModulesRule, { 'package.json': pkg, 'nuxt.config.ts': "export default defineNuxtConfig({ modules: ['@nuxt/ui'] })" })).passed).toBe(true);
+    expect((await run(nuxtConfigModulesRule, { 'package.json': pkg, 'nuxt.config.ts': 'export default defineNuxtConfig({ modules: [] })' })).passed).toBe(false);
+  });
+
+  it('checks vite.config plugin in Vue SPA', async () => {
+    const pkg = JSON.stringify({ dependencies: { vue: '^3.5.0', '@nuxt/ui': '^4.0.0' } });
+    expect((await run(nuxtConfigModulesRule, { 'package.json': pkg, 'vite.config.ts': "import ui from '@nuxt/ui/vite'\nexport default { plugins: [ui()] }" })).passed).toBe(true);
+    expect((await run(nuxtConfigModulesRule, { 'package.json': pkg, 'vite.config.ts': 'export default { plugins: [] }' })).passed).toBe(false);
+  });
+});
+
+describe('FOUNDATION_004 favicon present', () => {
+  it.each([
+    { 'public/favicon.ico': '' },
+    { 'public/favicon.svg': '' },
+    { 'index.html': '<head><link rel="icon" href="/icon.svg"></head>' },
+    { 'app.vue': sfc('<div />', 'useHead({ link: [{ rel: "icon", href: "/f.png" }] })') },
+    { 'nuxt.config.ts': "export default defineNuxtConfig({ app: { head: { link: [{ rel: 'icon', href: '/f.ico' }] } } })" },
+  ])('passes when favicon is configured', async (files) => {
+    expect((await run(faviconPresentRule, files)).passed).toBe(true);
+  });
+
+  it('fails when no favicon exists', async () => {
+    expect((await run(faviconPresentRule, { 'app.vue': sfc('<div />') })).passed).toBe(false);
+  });
+});
+
+describe('FOUNDATION_005 404 page', () => {
+  it('passes with catch-all page, Nuxt error.vue, or SPA router catchAll', async () => {
+    expect((await run(notFoundPageRule, { 'pages/[...slug].vue': sfc('<div />') }, 'nuxt')).passed).toBe(true);
+    expect((await run(notFoundPageRule, { 'error.vue': sfc('<div />') }, 'nuxt')).passed).toBe(true);
+    expect((await run(notFoundPageRule, { 'src/router/index.ts': "const routes = [{ path: '/:pathMatch(.*)*', component: NotFound }]" }, 'vue-spa')).passed).toBe(true);
+  });
+
+  it('fails when missing', async () => {
+    expect((await run(notFoundPageRule, { 'app.vue': sfc('<div />') }, 'nuxt')).passed).toBe(false);
+    expect((await run(notFoundPageRule, { 'src/router/index.ts': 'const routes = []' }, 'vue-spa')).passed).toBe(false);
+  });
+});
+
+describe('FOUNDATION_006 metadata configured', () => {
+  it.each([
+    { 'app.vue': sfc('<div />', 'useSeoMeta({ title: "Home" })') },
+    { 'app.vue': sfc('<div />', 'useHead({ title: "Home" })') },
+    { 'nuxt.config.ts': 'export default defineNuxtConfig({ app: { head: { title: "App" } } })' },
+    { 'index.html': '<html><head><title>My App</title></head></html>' },
+  ])('passes when metadata is present', async (files) => {
+    expect((await run(metadataConfiguredRule, files)).passed).toBe(true);
+  });
+
+  it('fails when no metadata is configured', async () => {
+    expect((await run(metadataConfiguredRule, { 'app.vue': sfc('<div />'), 'index.html': '<html><head><title></title></head></html>' })).passed).toBe(false);
+  });
+});
+
+describe('FOUNDATION_007 color mode toggle (suggestion)', () => {
+  it('is n/a when colorMode is disabled in config', async () => {
+    expect((await run(colorModeConfiguredRule, { 'nuxt.config.ts': 'export default defineNuxtConfig({ ui: { colorMode: false } })' })).notApplicable).toBe(true);
+  });
+
+  it('passes with UColorModeButton or useColorMode()', async () => {
+    expect((await run(colorModeConfiguredRule, { 'app.vue': sfc('<UColorModeButton />') })).passed).toBe(true);
+    expect((await run(colorModeConfiguredRule, { 'app.vue': sfc('<div />', 'const mode = useColorMode()') })).passed).toBe(true);
+  });
+
+  it('suggests when missing', async () => {
+    const r = await run(colorModeConfiguredRule, { 'app.vue': sfc('<div />') });
+    expect(r.passed).toBe(false);
+  });
+});

@@ -1,46 +1,41 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import { findElements, templateFiles } from '../../core/template.js';
+import { elementViolation, notApplicable, result } from '../helpers.js';
+
+const ID = 'A11Y_004';
 
 export const headingHierarchyRule: Rule = {
-  id: 'A11Y_004',
-  name: 'Heading Hierarchy Valid',
+  id: ID,
+  name: 'Heading Levels Are Not Skipped',
   category: 'accessibility',
+  kind: 'check',
   weight: 5,
-  description: 'Checks that heading tags follow proper hierarchy without skipping levels.',
+  description: 'Within a component, heading levels must not jump (e.g. <h1> followed directly by <h3>).',
   check: (ctx: AuditContext): RuleResult => {
     const violations: RuleViolation[] = [];
+    let sawHeadings = false;
 
-    for (const file of ctx.vueFiles) {
-      if (!file.templateAst) continue;
-
-      const headingRegex = /<h([1-6])\b([^>]*)>/gi;
-      let match: RegExpExecArray | null;
-      let previousLevel: number | null = null;
-
-      while ((match = headingRegex.exec(file.templateAst)) !== null) {
-        const currentLevel = parseInt(match[1], 10);
-
-        if (previousLevel !== null && currentLevel > previousLevel + 1) {
-          const lines = file.templateAst.substring(0, match.index).split('\n');
-          const line = lines.length;
-
-          violations.push({
-            filePath: file.filePath,
-            line,
-            evidence: match[0],
-            fixSuggestion: `Adjust heading tag <h${currentLevel}> to <h${previousLevel + 1}> or insert intermediate heading levels to maintain sequential heading hierarchy.`
-          });
+    for (const file of templateFiles(ctx.vueFiles)) {
+      const headings = findElements(file.templateAst, (el) => /^h[1-6]$/.test(el.tag));
+      if (headings.length > 0) sawHeadings = true;
+      let previous: number | null = null;
+      for (const { el } of headings) {
+        const level = Number(el.tag[1]);
+        if (previous !== null && level > previous + 1) {
+          violations.push(
+            elementViolation(
+              file,
+              el,
+              `<h${level}> follows <h${previous}>. Use <h${previous + 1}> (style it with classes if needed) so assistive tech can navigate the outline.`
+            )
+          );
         }
-
-        previousLevel = currentLevel;
+        previous = level;
       }
     }
 
-    return {
-      ruleId: 'A11Y_004',
-      passed: violations.length === 0,
-      confidence: 'medium',
-      violations
-    };
-  }
+    if (!sawHeadings) return notApplicable(ID);
+    return result(ID, violations, 'medium');
+  },
 };

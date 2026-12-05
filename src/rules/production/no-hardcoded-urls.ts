@@ -1,57 +1,79 @@
+import type { Node } from '@babel/types';
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import { calleeName, getScriptAst, walkAst } from '../../core/script.js';
+import { isNonProductionFile, nodeViolation, result } from '../helpers.js';
+
+const ID = 'PRODUCTION_002';
 
 const IGNORED_DOMAINS = [
-  'fonts.googleapis',
-  'fonts.gstatic',
-  'cdn.jsdelivr',
+  'fonts.googleapis.com',
+  'fonts.gstatic.com',
+  'cdn.jsdelivr.net',
   'unpkg.com',
-  'cdnjs.cloudflare',
+  'cdnjs.cloudflare.com',
   'w3.org',
   'schema.org',
   'github.com',
-  'raw.githubusercontent.com'
+  'raw.githubusercontent.com',
+  'api.iconify.design',
 ];
 
+const FETCHERS = /^(fetch|\$fetch|ofetch|useFetch|useLazyFetch|axios|axios\.(get|post|put|patch|delete|head|request)|ky|ky\.(get|post|put|patch|delete)|got|request|http\.(get|post|put|patch|delete)|api\.(get|post|put|patch|delete))$/;
+const BASE_URL_KEYS = new Set(['baseURL', 'baseUrl', 'apiBase', 'apiUrl', 'apiURL', 'endpoint']);
+
+function literalUrl(node: Node | undefined | null): string | undefined {
+  if (!node) return undefined;
+  let raw: string | undefined;
+  if (node.type === 'StringLiteral') raw = node.value;
+  else if (node.type === 'TemplateLiteral') raw = node.quasis[0]?.value.cooked ?? undefined;
+  if (!raw || !/^https?:\/\//i.test(raw)) return undefined;
+  return raw;
+}
+
+function isIgnored(url: string): boolean {
+  try {
+    const host = new URL(url.replace(/\$\{.*$/, '')).hostname;
+    return IGNORED_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`));
+  } catch {
+    return false;
+  }
+}
+
 export const noHardcodedUrlsRule: Rule = {
-  id: 'PRODUCTION_002',
+  id: ID,
   name: 'No Hardcoded API URLs',
   category: 'production',
+  kind: 'check',
   weight: 8,
-  description: 'Checks for hardcoded API URLs instead of runtime config.',
+  description: 'API base URLs belong in runtime config / env variables, not in fetch calls or client options.',
   check: (ctx: AuditContext): RuleResult => {
     const violations: RuleViolation[] = [];
-    const allFiles = [...ctx.vueFiles, ...ctx.tsFiles];
-    const fetchRegex = /(?:fetch|\$fetch|useFetch|axios(?:\.(?:get|post|put|delete|patch|request))?)\s*\(\s*[`'"](https?:\/\/[^`'"]+)[`'"]/g;
+    const files = [...ctx.vueFiles, ...ctx.tsFiles].filter(
+      (f) => !isNonProductionFile(f.relativePath) && !/^(nuxt|vite|app)\.config\./.test(f.relativePath)
+    );
+    const fix = 'Move the URL to runtimeConfig (useRuntimeConfig().public.apiBase) or import.meta.env.VITE_API_URL.';
 
-    for (const file of allFiles) {
-      const content = file.scriptContent || file.scriptSetupContent || file.content;
-      if (!content) continue;
-
-      let match: RegExpExecArray | null;
-      while ((match = fetchRegex.exec(content)) !== null) {
-        const url = match[1];
-        const isIgnored = IGNORED_DOMAINS.some(domain => url.includes(domain));
-
-        if (!isIgnored) {
-          const lines = content.substring(0, match.index).split('\n');
-          const line = lines.length;
-
-          violations.push({
-            filePath: file.filePath,
-            line,
-            evidence: match[0],
-            fixSuggestion: 'Use useRuntimeConfig() or environment variables (.env) instead of hardcoding API URLs.'
-          });
-        }
+    for (const file of files) {
+      for (const block of file.scripts) {
+        const ast = getScriptAst(block);
+        if (!ast) continue;
+        walkAst(ast, (node) => {
+          if (node.type === 'CallExpression') {
+            const name = calleeName(node);
+            if (!name || !FETCHERS.test(name)) return;
+            const url = literalUrl(node.arguments[0] as Node);
+            if (url && !isIgnored(url)) violations.push(nodeViolation(file, block, node, fix));
+          } else if (node.type === 'ObjectProperty') {
+            const key = node.key.type === 'Identifier' ? node.key.name : node.key.type === 'StringLiteral' ? node.key.value : '';
+            if (!BASE_URL_KEYS.has(key)) return;
+            const url = literalUrl(node.value as Node);
+            if (url && !isIgnored(url)) violations.push(nodeViolation(file, block, node, fix));
+          }
+        });
       }
     }
 
-    return {
-      ruleId: 'PRODUCTION_002',
-      passed: violations.length === 0,
-      confidence: 'medium',
-      violations
-    };
-  }
+    return result(ID, violations, 'high');
+  },
 };

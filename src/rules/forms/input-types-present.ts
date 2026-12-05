@@ -1,44 +1,80 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import type { ElementNode } from '../../core/template.js';
+import {
+  directiveExp,
+  findElements,
+  getDirective,
+  getProp,
+  getStaticProp,
+  hasSpreadProps,
+  isTag,
+  templateFiles,
+} from '../../core/template.js';
+import { elementViolation, notApplicable, result } from '../helpers.js';
+
+const ID = 'FORMS_003';
+
+const HINTS: Array<{ type: string; pattern: RegExp }> = [
+  { type: 'password', pattern: /pass(word|wd)?\b|password|parola|şifre|sifre/i },
+  { type: 'email', pattern: /e-?mail|e-?posta/i },
+  { type: 'tel', pattern: /phone|\btel\b|telefon|gsm|mobile(number)?\b/i },
+  { type: 'url', pattern: /\burl\b|website|web_site|homepage/i },
+];
+
+const SEARCH = /search|filter|filtrele|\bara\b|arama/i;
+
+function hintText(el: ElementNode, ancestors: ElementNode[]): string {
+  const parts = [
+    directiveExp(getDirective(el, 'model')),
+    getStaticProp(el, 'name'),
+    getStaticProp(el, 'id'),
+    getStaticProp(el, 'autocomplete'),
+    getStaticProp(el, 'placeholder'),
+  ];
+  const field = [...ancestors].reverse().find((a) => isTag(a, 'UFormField', 'UFormGroup'));
+  if (field) parts.push(getStaticProp(field, 'name'), getStaticProp(field, 'label'));
+  return parts.filter(Boolean).join(' ');
+}
 
 export const inputTypesPresentRule: Rule = {
-  id: 'FORMS_003',
-  name: 'Input Types Specified',
+  id: ID,
+  name: 'Inputs Use Semantic Types',
   category: 'forms',
+  kind: 'check',
   weight: 5,
-  description: 'Checks that UInput components specify appropriate type attributes.',
+  description:
+    'Email, password, phone and URL inputs should declare the matching type so browsers show the right keyboard, autofill and masking.',
   check: (ctx: AuditContext): RuleResult => {
     const violations: RuleViolation[] = [];
+    let inputs = 0;
 
-    for (const file of ctx.vueFiles) {
-      if (!file.templateAst) continue;
+    for (const file of templateFiles(ctx.vueFiles)) {
+      for (const { el, ancestors } of findElements(file.templateAst, (e) => isTag(e, 'UInput', 'input'))) {
+        inputs++;
+        if (hasSpreadProps(el)) continue;
+        const typeProp = getProp(el, 'type');
+        if (typeProp?.kind === 'bound') continue; // e.g. show/hide password toggle
+        const current = typeProp?.value ?? 'text';
+        if (current !== 'text') continue;
 
-      const inputRegex = /<(?:UInput|u-input)([^>]*)>/g;
-      let match: RegExpExecArray | null;
+        if (getStaticProp(el, 'tabindex') === '-1') continue; // honeypot / hidden helper inputs
+        const text = hintText(el, ancestors);
+        if (SEARCH.test(text) || /search/.test(getStaticProp(el, 'icon') ?? '')) continue; // filter boxes are free text
+        const hint = HINTS.find((h) => h.pattern.test(text));
+        if (!hint) continue;
 
-      while ((match = inputRegex.exec(file.templateAst)) !== null) {
-        const attributes = match[1];
-        const hasType = attributes.includes('type=') || attributes.includes(':type=') || attributes.includes('v-bind:type=');
-
-        if (!hasType) {
-          const lines = file.templateAst.substring(0, match.index).split('\n');
-          const line = lines.length;
-
-          violations.push({
-            filePath: file.filePath,
-            line,
-            evidence: match[0],
-            fixSuggestion: 'Specify an explicit type attribute on <UInput> (e.g. type="text", type="email", type="password", type="number").'
-          });
-        }
+        violations.push(
+          elementViolation(
+            file,
+            el,
+            `This looks like ${hint.type === 'email' ? 'an' : 'a'} ${hint.type} field. Add type="${hint.type}"${hint.type === 'password' ? ' so the value is masked' : ' for the right mobile keyboard and autofill'}.`
+          )
+        );
       }
     }
 
-    return {
-      ruleId: 'FORMS_003',
-      passed: violations.length === 0,
-      confidence: 'medium',
-      violations
-    };
-  }
+    if (inputs === 0) return notApplicable(ID);
+    return result(ID, violations, 'medium');
+  },
 };

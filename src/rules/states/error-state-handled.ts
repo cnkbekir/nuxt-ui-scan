@@ -1,51 +1,75 @@
+import type { Node } from '@babel/types';
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import { getScriptAst, walkAst } from '../../core/script.js';
+import { findComponent } from '../../core/template.js';
+import { nodeViolation, notApplicable, result } from '../helpers.js';
+import { findFetchUsages, hasOption, readsKey } from './fetch.js';
+
+const ID = 'STATES_002';
+
+function containsOnErrorProp(node: Node): boolean {
+  let found = false;
+  walkAst(node, (n) => {
+    if (found) return;
+    if ((n.type === 'ObjectProperty' || n.type === 'ObjectMethod') && n.key.type === 'Identifier' && n.key.name === 'onError') {
+      found = true;
+    }
+  });
+  return found;
+}
+
+function hasGlobalQueryErrorHandler(ctx: AuditContext): boolean {
+  for (const file of [...ctx.vueFiles, ...ctx.tsFiles]) {
+    for (const block of file.scripts) {
+      const ast = getScriptAst(block);
+      if (!ast) continue;
+      let found = false;
+      walkAst(ast, (node) => {
+        if (found) return;
+        if (node.type === 'NewExpression' && node.callee.type === 'Identifier' && node.callee.name === 'QueryCache') {
+          if (node.arguments.some((a) => containsOnErrorProp(a))) found = true;
+        } else if (node.type === 'CallExpression') {
+          const isPiniaColadaUse = node.arguments.some(
+            (a) => a.type === 'Identifier' && (a.name === 'PiniaColada' || a.name === 'PiniaColadaQueryHooks')
+          );
+          const isHooksCall = node.callee.type === 'Identifier' && node.callee.name === 'PiniaColadaQueryHooks';
+          if ((isPiniaColadaUse || isHooksCall) && node.arguments.some((a) => containsOnErrorProp(a))) found = true;
+        }
+      });
+      if (found) return true;
+    }
+  }
+  return false;
+}
 
 export const errorStateHandledRule: Rule = {
-  id: 'STATES_002',
-  name: 'Error State Handled',
+  id: ID,
+  name: 'Fetch Errors Are Handled',
   category: 'states',
+  kind: 'check',
   weight: 10,
-  description: 'Checks that files using useFetch/useAsyncData handle error states.',
+  description: 'Results of useFetch/useAsyncData must read error (or be inside <NuxtErrorBoundary>) so failures are shown, not silently empty.',
   check: (ctx: AuditContext): RuleResult => {
+    const usages = findFetchUsages(ctx);
+    if (usages.length === 0) return notApplicable(ID);
+
+    const globalQueryErrorHandler = hasGlobalQueryErrorHandler(ctx);
     const violations: RuleViolation[] = [];
-
-    for (const file of ctx.vueFiles) {
-      const scriptContent = [file.scriptSetupContent, file.scriptContent].filter(Boolean).join('\n');
-
-      if (!scriptContent.includes('useFetch') && !scriptContent.includes('useAsyncData')) {
-        continue;
-      }
-
-      const destructureRegex = /(const|let|var)\s*\{[\s\S]*?\berror\b[\s\S]*?\}\s*=\s*(await\s+)?(useFetch|useAsyncData)/;
-      const isErrorDestructured = destructureRegex.test(scriptContent);
-
-      const template = file.templateAst || '';
-      const hasTemplateErrorPattern =
-        /v-(if|else-if)=["'][^"']*\berror\b[^"']*["']/.test(template) ||
-        template.includes('<UAlert') ||
-        template.includes('<u-alert') ||
-        template.includes('<NuxtErrorBoundary') ||
-        template.includes('<nuxt-error-boundary');
-
-      if (!isErrorDestructured && !hasTemplateErrorPattern) {
-        const lines = file.content.split('\n');
-        const fetchLineIndex = lines.findIndex(l => l.includes('useFetch') || l.includes('useAsyncData'));
-
-        violations.push({
-          filePath: file.filePath,
-          line: fetchLineIndex !== -1 ? fetchLineIndex + 1 : undefined,
-          evidence: fetchLineIndex !== -1 ? lines[fetchLineIndex].trim() : 'useFetch / useAsyncData used without handling error state',
-          fixSuggestion: 'Destructure `error` from `useFetch`/`useAsyncData` and handle it in the template using `<UAlert>` or `<NuxtErrorBoundary>`.'
-        });
-      }
+    for (const u of usages) {
+      if (u.name === 'useQuery' && (globalQueryErrorHandler || hasOption(u.call, 'onError'))) continue;
+      if (readsKey(u, ['error', 'isError'])) continue;
+      if (u.file.templateAst && findComponent([u.file], ['NuxtErrorBoundary'])) continue;
+      violations.push(
+        nodeViolation(
+          u.file,
+          u.block,
+          u.call,
+          `The error from ${u.name}() is never read. Destructure { error } and render <UAlert color="error" /> (or <UError>) when it is set.`
+        )
+      );
     }
 
-    return {
-      ruleId: 'STATES_002',
-      passed: violations.length === 0,
-      confidence: 'high',
-      violations
-    };
-  }
+    return result(ID, violations, 'medium');
+  },
 };

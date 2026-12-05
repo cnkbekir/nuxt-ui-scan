@@ -2,72 +2,67 @@ import type { AuditContext } from '../types/context.js';
 import type { Rule, RuleResult, Category } from '../types/rule.js';
 import type { AuditSummary, CategoryScore, Grade } from '../types/result.js';
 
-const CATEGORY_MAX_WEIGHTS: Record<Category, number> = {
+export const CATEGORY_WEIGHTS: Record<Category, number> = {
   foundation: 20,
-  interaction: 20,
+  interaction: 10,
   states: 20,
-  accessibility: 20,
-  forms: 10,
+  accessibility: 25,
+  forms: 15,
   production: 10,
 };
 
+/**
+ * Scoring model:
+ * - Only `check` rules that applied to the project count. Suggestions never move the score.
+ * - Inside a category, each applicable check contributes its weight when it passes.
+ * - Categories with no applicable checks drop out and the remaining category
+ *   weights are re-normalized to 100, so a project is never rewarded or punished
+ *   for features it does not have.
+ */
 export function calculateScore(
   results: RuleResult[],
   rules: Rule[],
-  ctx: AuditContext
+  ctx: AuditContext,
+  warnings: string[] = []
 ): AuditSummary {
-  const categories = Object.keys(CATEGORY_MAX_WEIGHTS) as Category[];
-  const categoryScores: CategoryScore[] = [];
+  const ruleById = new Map(rules.map((r) => [r.id, r]));
+  const categories = Object.keys(CATEGORY_WEIGHTS) as Category[];
 
-  for (const category of categories) {
-    const categoryRules = rules.filter((r) => r.category === category);
-    const categoryResults = results.filter((r) =>
-      categoryRules.some((rule) => rule.id === r.ruleId)
-    );
+  const scored = results.filter((r) => {
+    const rule = ruleById.get(r.ruleId);
+    return rule && rule.kind === 'check' && !r.notApplicable;
+  });
 
-    if (categoryRules.length === 0) {
-      // No rules for this category — award full marks
-      categoryScores.push({
-        category,
-        score: CATEGORY_MAX_WEIGHTS[category],
-        maxScore: CATEGORY_MAX_WEIGHTS[category],
-        normalizedScore: CATEGORY_MAX_WEIGHTS[category],
-        passedRules: 0,
-        totalRules: 0,
-      });
-      continue;
-    }
+  const raw = categories.map((category) => {
+    const inCategory = scored.filter((r) => ruleById.get(r.ruleId)!.category === category);
+    const totalWeight = inCategory.reduce((s, r) => s + ruleById.get(r.ruleId)!.weight, 0);
+    const passed = inCategory.filter((r) => r.passed);
+    const earnedWeight = passed.reduce((s, r) => s + ruleById.get(r.ruleId)!.weight, 0);
+    return { category, totalWeight, earnedWeight, passed: passed.length, total: inCategory.length };
+  });
 
-    const totalWeight = categoryRules.reduce((sum, r) => sum + r.weight, 0);
-    let earnedWeight = 0;
-    let passedCount = 0;
+  const applicableWeight = raw
+    .filter((c) => c.totalWeight > 0)
+    .reduce((s, c) => s + CATEGORY_WEIGHTS[c.category], 0);
 
-    for (const result of categoryResults) {
-      if (result.passed) {
-        const rule = categoryRules.find((r) => r.id === result.ruleId);
-        if (rule) {
-          earnedWeight += rule.weight;
-          passedCount++;
-        }
-      }
-    }
+  const categoryScores: CategoryScore[] = raw.map((c) => {
+    const applicable = c.totalWeight > 0;
+    const maxNormalized = applicable && applicableWeight > 0 ? (CATEGORY_WEIGHTS[c.category] / applicableWeight) * 100 : 0;
+    const ratio = applicable ? c.earnedWeight / c.totalWeight : 0;
+    return {
+      category: c.category,
+      score: c.earnedWeight,
+      maxScore: c.totalWeight,
+      normalizedScore: round2(ratio * maxNormalized),
+      maxNormalizedScore: round2(maxNormalized),
+      passedRules: c.passed,
+      totalRules: c.total,
+      applicable,
+    };
+  });
 
-    const rawScore = totalWeight > 0 ? earnedWeight / totalWeight : 1;
-    const normalizedScore = rawScore * CATEGORY_MAX_WEIGHTS[category];
-
-    categoryScores.push({
-      category,
-      score: earnedWeight,
-      maxScore: totalWeight,
-      normalizedScore: Math.round(normalizedScore * 100) / 100,
-      passedRules: passedCount,
-      totalRules: categoryRules.length,
-    });
-  }
-
-  const totalScore = Math.round(
-    categoryScores.reduce((sum, cs) => sum + cs.normalizedScore, 0)
-  );
+  const totalScore =
+    applicableWeight === 0 ? 100 : Math.round(categoryScores.reduce((s, cs) => s + cs.normalizedScore, 0));
 
   return {
     totalScore,
@@ -75,9 +70,15 @@ export function calculateScore(
     categoryScores,
     results,
     projectRoot: ctx.root,
+    framework: ctx.framework,
     filesScanned: ctx.files.length,
     timestamp: new Date().toISOString(),
+    warnings,
   };
+}
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
 }
 
 export function getGrade(score: number): Grade {

@@ -1,62 +1,34 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult } from '../../types/rule.js';
+import { findComponent } from '../../core/template.js';
+import { elementViolation, notApplicable, pass, result } from '../helpers.js';
+
+const ID = 'INTERACTION_001';
+const SHORTCUT = /\b(meta|ctrl|control)_k\b|['"](meta|ctrl|control)_k['"]/;
 
 export const commandPaletteShortcutRule: Rule = {
-  id: 'INTERACTION_001',
-  name: 'Command Palette Keyboard Shortcut',
+  id: ID,
+  name: 'Command Palette Has Keyboard Shortcut',
   category: 'interaction',
+  kind: 'check',
   weight: 10,
-  description: 'Checks if <UCommandPalette> is used AND defineShortcuts with meta_k or control_k exists somewhere.',
+  description: 'If a <UCommandPalette> exists, it should open with ⌘K / Ctrl+K via defineShortcuts (UDashboardSearch does this for you).',
   check: (ctx: AuditContext): RuleResult => {
-    let usesCommandPalette = false;
-    let paletteFilePath = '';
+    const palette = findComponent(ctx.vueFiles, ['UCommandPalette']);
+    const dashboardSearch = findComponent(ctx.vueFiles, ['UDashboardSearch', 'UContentSearch']);
+    if (!palette) return dashboardSearch ? pass(ID) : notApplicable(ID);
 
-    for (const file of ctx.vueFiles) {
-      if (file.templateAst && (file.templateAst.includes('<UCommandPalette') || file.templateAst.includes('<u-command-palette'))) {
-        usesCommandPalette = true;
-        paletteFilePath = file.filePath;
-        break;
-      }
-    }
+    const hasShortcut = [...ctx.vueFiles, ...ctx.tsFiles].some((f) =>
+      f.scripts.some((b) => b.content.includes('defineShortcuts') && SHORTCUT.test(b.content))
+    );
+    if (hasShortcut || dashboardSearch) return pass(ID);
 
-    if (!usesCommandPalette) {
-      return {
-        ruleId: 'INTERACTION_001',
-        passed: true,
-        confidence: 'high',
-        violations: []
-      };
-    }
-
-    let hasShortcut = false;
-    for (const file of ctx.vueFiles.concat(ctx.tsFiles)) {
-      const content = file.scriptContent || file.scriptSetupContent || file.content;
-      if (content && content.includes('defineShortcuts') && (content.includes('meta_k') || content.includes('control_k'))) {
-        hasShortcut = true;
-        break;
-      }
-    }
-
-    if (!hasShortcut) {
-      return {
-        ruleId: 'INTERACTION_001',
-        passed: false,
-        confidence: 'high',
-        violations: [
-          {
-            filePath: paletteFilePath,
-            evidence: 'Command palette is used, but no global shortcut (meta_k or control_k) is defined.',
-            fixSuggestion: 'Use defineShortcuts({ meta_k: ... }) to provide a quick way to open the command palette.'
-          }
-        ]
-      };
-    }
-
-    return {
-      ruleId: 'INTERACTION_001',
-      passed: true,
-      confidence: 'high',
-      violations: []
-    };
-  }
+    return result(ID, [
+      elementViolation(
+        palette.file,
+        palette.el,
+        "Register a shortcut: defineShortcuts({ meta_k: () => { open.value = !open.value } }). 'meta' maps to Ctrl on Windows/Linux."
+      ),
+    ]);
+  },
 };

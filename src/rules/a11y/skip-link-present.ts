@@ -1,41 +1,40 @@
 import type { AuditContext } from '../../types/context.js';
-import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import type { Rule, RuleResult } from '../../types/rule.js';
+import { classText, findElements, getStaticProp, hasTextContent, templateFiles } from '../../core/template.js';
+import { pass, projectViolation, result, rootComponentPath } from '../helpers.js';
+
+const ID = 'A11Y_005';
 
 export const skipLinkPresentRule: Rule = {
-  id: 'A11Y_005',
+  id: ID,
   name: 'Skip Link Present',
   category: 'accessibility',
-  weight: 5,
-  description: 'Checks for skip-to-content navigation links.',
+  kind: 'suggestion',
+  weight: 0,
+  description: 'Suggests a "skip to content" link so keyboard users can bypass repeated navigation.',
   check: (ctx: AuditContext): RuleResult => {
-    const violations: RuleViolation[] = [];
-    const skipLinkPattern = /(?:#main|#content|skip-to|skip-link|skipLink)/i;
-
-    const hasSkipLink = ctx.vueFiles.some((file) => skipLinkPattern.test(file.content));
-
-    if (!hasSkipLink) {
-      const targetFile =
-        ctx.vueFiles.find(
-          (f) =>
-            f.relativePath.includes('app.vue') ||
-            f.relativePath.includes('default.vue') ||
-            f.relativePath.includes('error.vue')
-        ) || ctx.vueFiles[0];
-
-      if (targetFile) {
-        violations.push({
-          filePath: targetFile.filePath,
-          evidence: 'No skip-to-content navigation link (#main, #content, skip-link, etc.) found in project Vue templates.',
-          fixSuggestion: 'Add a skip link (e.g. <a href="#main" class="sr-only focus:not-sr-only">Skip to content</a>) at the top of your layout for keyboard accessibility.'
-        });
-      }
+    for (const file of templateFiles(ctx.vueFiles)) {
+      const found = findElements(file.templateAst, (el) => {
+        if (el.tag !== 'a' && el.tag !== 'ULink' && el.tag !== 'NuxtLink') return false;
+        const href = getStaticProp(el, 'href') ?? getStaticProp(el, 'to') ?? '';
+        if (!href.startsWith('#')) return false;
+        const cls = classText(el);
+        const text = el.loc.source.toLowerCase();
+        return cls.includes('sr-only') || text.includes('skip') || (hasTextContent(el) && /main|content/.test(href));
+      });
+      if (found.length > 0) return pass(ID);
     }
 
-    return {
-      ruleId: 'A11Y_005',
-      passed: violations.length === 0,
-      confidence: 'low',
-      violations
-    };
-  }
+    return result(
+      ID,
+      [
+        projectViolation(
+          rootComponentPath(ctx.vueFiles),
+          'No skip-to-content link found.',
+          'Add <a href="#main" class="sr-only focus:not-sr-only">Skip to content</a> as the first focusable element of your layout.'
+        ),
+      ],
+      'medium'
+    );
+  },
 };

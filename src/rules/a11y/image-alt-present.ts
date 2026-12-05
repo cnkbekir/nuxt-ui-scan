@@ -1,45 +1,40 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import { findElements, getStaticProp, hasProp, hasSpreadProps, isTag, templateFiles } from '../../core/template.js';
+import { elementViolation, result } from '../helpers.js';
+
+const ID = 'A11Y_002';
 
 export const imageAltPresentRule: Rule = {
-  id: 'A11Y_002',
-  name: 'Image Alt Text',
+  id: ID,
+  name: 'Images Have Alt Text',
   category: 'accessibility',
+  kind: 'check',
   weight: 10,
-  description: 'Checks that img, NuxtImg, NuxtPicture, and UAvatar elements have alt attributes.',
+  description: 'img, NuxtImg, NuxtPicture and UAvatar (with src) must declare an alt attribute.',
   check: (ctx: AuditContext): RuleResult => {
     const violations: RuleViolation[] = [];
 
-    for (const file of ctx.vueFiles) {
-      if (!file.templateAst) continue;
+    for (const file of templateFiles(ctx.vueFiles)) {
+      const images = findElements(file.templateAst, (el) => isTag(el, 'img', 'NuxtImg', 'NuxtPicture', 'UAvatar'));
+      for (const { el } of images) {
+        if (hasSpreadProps(el) || hasProp(el, 'alt')) continue;
+        if (getStaticProp(el, 'aria-hidden') === 'true') continue;
+        const role = getStaticProp(el, 'role');
+        if (role === 'presentation' || role === 'none') continue;
+        // UAvatar without src renders initials / icon, which needs no alt.
+        if (isTag(el, 'UAvatar') && !hasProp(el, 'src')) continue;
 
-      const imageRegex = /<(?:img|NuxtImg|nuxt-img|NuxtPicture|nuxt-picture|UAvatar|u-avatar)\b([^>]*)>/g;
-      let match: RegExpExecArray | null;
-
-      while ((match = imageRegex.exec(file.templateAst)) !== null) {
-        const attributes = match[1];
-
-        const hasAlt = attributes.includes('alt=') || attributes.includes(':alt=') || /\b:?alt\b/.test(attributes);
-
-        if (!hasAlt) {
-          const lines = file.templateAst.substring(0, match.index).split('\n');
-          const line = lines.length;
-
-          violations.push({
-            filePath: file.filePath,
-            line,
-            evidence: match[0],
-            fixSuggestion: 'Add an alt attribute (e.g. alt="description" or alt="" for decorative images) to the image component for accessibility.'
-          });
-        }
+        violations.push(
+          elementViolation(
+            file,
+            el,
+            'Add alt="description" (or alt="" for purely decorative images).'
+          )
+        );
       }
     }
 
-    return {
-      ruleId: 'A11Y_002',
-      passed: violations.length === 0,
-      confidence: 'high',
-      violations
-    };
-  }
+    return result(ID, violations, 'high');
+  },
 };

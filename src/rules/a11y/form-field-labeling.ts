@@ -1,46 +1,38 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import { findElements, hasProp, templateFiles } from '../../core/template.js';
+import { elementViolation, result } from '../helpers.js';
+import { hasAccessibleLabel, isFormControl, labelTargets } from '../forms/shared.js';
+
+const ID = 'A11Y_003';
 
 export const formFieldLabelingRule: Rule = {
-  id: 'A11Y_003',
-  name: 'Form Field Labeling',
+  id: ID,
+  name: 'Form Controls Have Labels',
   category: 'accessibility',
+  kind: 'check',
   weight: 10,
-  description: 'Checks that form inputs are wrapped in UFormField or have aria-label.',
+  description:
+    'Form controls need an accessible name: a labeled <UFormField>, a <label>, or aria-label. (Controls that rely on a placeholder are reported by FORMS_006.)',
   check: (ctx: AuditContext): RuleResult => {
     const violations: RuleViolation[] = [];
 
-    for (const file of ctx.vueFiles) {
-      if (!file.templateAst) continue;
-
-      const hasFormField = /<(?:UFormField|u-form-field)\b/.test(file.templateAst);
-      const inputRegex = /<(?:UInput|u-input|USelect|u-select|UTextarea|u-textarea|URadioGroup|u-radio-group)\b([^>]*)>/g;
-      let match: RegExpExecArray | null;
-
-      while ((match = inputRegex.exec(file.templateAst)) !== null) {
-        const attributes = match[1];
-
-        const hasAriaLabel = attributes.includes('aria-label=') || attributes.includes(':aria-label=');
-
-        if (!hasFormField && !hasAriaLabel) {
-          const lines = file.templateAst.substring(0, match.index).split('\n');
-          const line = lines.length;
-
-          violations.push({
-            filePath: file.filePath,
-            line,
-            evidence: match[0],
-            fixSuggestion: 'Wrap form input with <UFormField label="..."> or add an aria-label attribute to provide an accessible name.'
-          });
-        }
+    for (const file of templateFiles(ctx.vueFiles)) {
+      const labelIds = labelTargets(file.templateAst);
+      const controls = findElements(file.templateAst, (el) => isFormControl(el));
+      for (const { el, ancestors } of controls) {
+        if (hasProp(el, 'placeholder')) continue; // FORMS_006 owns placeholder-only controls
+        if (hasAccessibleLabel(el, ancestors, labelIds)) continue;
+        violations.push(
+          elementViolation(
+            file,
+            el,
+            'Wrap the control in <UFormField label="…"> or add aria-label so screen readers can announce it.'
+          )
+        );
       }
     }
 
-    return {
-      ruleId: 'A11Y_003',
-      passed: violations.length === 0,
-      confidence: 'high',
-      violations
-    };
-  }
+    return result(ID, violations, 'high');
+  },
 };

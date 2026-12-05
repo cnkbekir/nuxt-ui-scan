@@ -1,53 +1,56 @@
+import path from 'node:path';
 import type { AuditSummary } from '../types/result.js';
-import type { Rule } from '../types/rule.js';
+import type { Rule, RuleResult } from '../types/rule.js';
 
 export function generateAIPrompt(summary: AuditSummary, rules: Rule[]): string {
+  const ruleById = new Map(rules.map((r) => [r.id, r]));
+  const rel = (file: string) => (path.isAbsolute(file) ? path.relative(summary.projectRoot, file) || file : file);
   const lines: string[] = [];
 
-  lines.push('# Nuxt UI Scan — AI Remediation Plan');
-  lines.push('');
-  lines.push(`**Project**: \`${summary.projectRoot}\``);
-  lines.push(`**Score**: ${summary.totalScore}/100 (Grade ${summary.grade})`);
-  lines.push(`**Generated**: ${summary.timestamp}`);
-  lines.push('');
-  lines.push('## Issues to Fix');
-  lines.push('');
+  const checks = summary.results.filter((r) => r.kind !== 'suggestion' && !r.passed);
+  const suggestions = summary.results.filter((r) => r.kind === 'suggestion' && !r.passed);
 
-  const failedResults = summary.results.filter((r) => !r.passed);
+  lines.push('# Nuxt UI Scan — Remediation Plan', '');
+  lines.push(`Project: \`${summary.projectRoot}\` (${summary.framework})`);
+  lines.push(`Score: ${summary.totalScore}/100 (grade ${summary.grade})`, '');
 
-  if (failedResults.length === 0) {
-    lines.push('No issues found. All rules passed! ✅');
+  if (checks.length === 0 && suggestions.length === 0) {
+    lines.push('No issues found. ✅');
     return lines.join('\n');
   }
 
-  for (const result of failedResults) {
-    const rule = rules.find((r) => r.id === result.ruleId);
-    lines.push(`### ${result.ruleId}: ${rule?.name ?? result.ruleId}`);
-    lines.push('');
-    lines.push(`> ${rule?.description ?? ''}`);
-    lines.push('');
-    lines.push('**Violations:**');
-    lines.push('');
+  lines.push(
+    'You are fixing UI/UX issues in a project that uses Nuxt UI (https://ui.nuxt.com).',
+    'Rules:',
+    '- Fix the **Required fixes** first, file by file. Keep changes minimal and idiomatic to Nuxt UI (prefer its components and props over custom markup).',
+    '- Do not change behavior beyond what each fix needs. Do not add dependencies unless the fix says so.',
+    '- After fixing, run `npx nuxt-ui-scan` and confirm the issues are gone.',
+    ''
+  );
 
-    for (const v of result.violations) {
-      const loc = v.line ? `:${v.line}` : '';
-      lines.push(`- **File**: \`${v.filePath}${loc}\``);
-      lines.push(`  - **Issue**: ${v.evidence}`);
-      lines.push(`  - **Fix**: ${v.fixSuggestion}`);
-      lines.push('');
-    }
+  if (checks.length > 0) {
+    lines.push('## Required fixes', '');
+    for (const r of checks) lines.push(...renderSection(r, ruleById.get(r.ruleId), rel));
   }
 
-  lines.push('---');
-  lines.push('');
-  lines.push('## Instructions for AI Agent');
-  lines.push('');
-  lines.push('Please fix each issue listed above in order. For each fix:');
-  lines.push('1. Open the file specified in the violation.');
-  lines.push('2. Apply the suggested fix.');
-  lines.push('3. Verify the fix does not break existing functionality.');
-  lines.push('4. Run `npx nuxt-ui-scan` again to confirm the score improves.');
-  lines.push('');
+  if (suggestions.length > 0) {
+    lines.push('## Optional improvements', '', 'Apply only if they fit the product; these do not affect the score.', '');
+    for (const r of suggestions) lines.push(...renderSection(r, ruleById.get(r.ruleId), rel));
+  }
 
   return lines.join('\n');
+}
+
+function renderSection(r: RuleResult, rule: Rule | undefined, rel: (f: string) => string): string[] {
+  const out: string[] = [];
+  out.push(`### ${r.ruleId} — ${rule?.name ?? r.ruleId}`);
+  if (rule?.description) out.push('', rule.description);
+  out.push('');
+  for (const v of r.violations) {
+    const loc = v.line ? `:${v.line}` : '';
+    out.push(`- \`${rel(v.filePath)}${loc}\` — \`${v.evidence.replace(/`/g, "'")}\``);
+    out.push(`  - Fix: ${v.fixSuggestion}`);
+  }
+  out.push('');
+  return out;
 }
