@@ -13,9 +13,9 @@
 
 ## ✨ Features
 
-- ⚡ **Deterministic Static Audits**: AST-level parsing (`@vue/compiler-sfc`) for `.vue` and `.ts` files.
-- 🎯 **Nuxt UI Ecosystem Best Practices**: Audits foundation wrappers, error boundaries, form schemas, accessibility labels, and loading states.
-- 📊 **Normalized 0–100 Scoring Math**: Category-weighted scoring math yielding clear grades (`A`, `B`, `C`, `D`, `F`).
+- ⚡ **Deterministic Static Audits**: Real Vue template AST (`@vue/compiler-dom`) and JS/TS script AST (`@babel/parser`) analysis across `.vue`, `.ts`, and `.js` files.
+- 🎯 **Checks vs. Suggestions**: Separates concrete, scored defects (`check`) from unscored UX recommendations (`suggestion`), excluding non-applicable rules automatically.
+- 📊 **Normalized 0–100 Scoring Math**: Category-weighted scoring with dynamic re-normalization across applicable categories (`A`, `B`, `C`, `D`, `F`).
 - 🎨 **Beautiful Terminal UI**: Interactive prompts and visual progress bars powered by `@clack/prompts` and `picocolors`.
 - 🤖 **AI Remediation Mode (`--prompt`)**: Generates structured Markdown prompts designed for AI coding assistants to automatically fix reported violations.
 - ⚙️ **CI/CD Ready**: Machine-readable `--json` output and strict exit codes via `--fail-under <score>`.
@@ -60,13 +60,15 @@ Usage:
   $ nuxt-ui-scan [dir]
 
 Options:
-  --json                Output results as machine-readable JSON
-  --prompt              Generate an AI remediation prompt (Markdown)
-  --fail-under <score>  Exit with code 1 if score is below specified threshold
-  --framework <type>    Specify target framework: 'nuxt' or 'vue-spa' (auto-detected by default)
-  --ignore <rules>      Comma-separated list of rule IDs to ignore (e.g. PRODUCTION_004,FOUNDATION_002)
-  -h, --help            Display help information
-  -v, --version         Display version number
+  --json                 Output results as machine-readable JSON
+  --prompt               Generate an AI remediation prompt (Markdown)
+  --verbose              Show every issue and suggestion detail
+  --fail-under <score>   Exit with code 1 if score is below specified threshold
+  --framework <type>     Specify target framework: 'nuxt' or 'vue-spa' (auto-detected by default)
+  --ignore <rules>       Comma-separated list of rule IDs to ignore (e.g. PRODUCTION_005,A11Y_004)
+  --ignore-paths <globs> Comma-separated globs to exclude from scanning (e.g. "playground/**")
+  -h, --help             Display help information
+  -v, --version          Display version number
 ```
 
 ### Configuration File (`.scanrc.json`)
@@ -76,7 +78,8 @@ You can also place a `.scanrc.json` or `nuxt-ui-scan.config.json` in your projec
 ```json
 {
   "framework": "vue-spa",
-  "ignoreRules": ["PRODUCTION_004", "FOUNDATION_002"]
+  "ignoreRules": ["PRODUCTION_005", "A11Y_004"],
+  "ignorePaths": ["playground/**"]
 }
 ```
 
@@ -111,30 +114,30 @@ npx nuxt-ui-scan --json > audit-report.json
 
 ## 📋 Audit Rules
 
-`nuxt-ui-scan` includes 39 deterministic static analysis rules across 6 core audit categories:
+`nuxt-ui-scan` includes **35 deterministic rules** (**24 scored checks** + **11 unscored suggestions**) across 6 core audit categories:
 
 | Category | Rules | Description & Focus |
 | :--- | :---: | :--- |
-| **Foundation** | 7 | `<UApp>` wrapper presence, `error.vue` boundary, `@nuxt/ui` modules config, favicon, 404 custom page, meta tags, color mode. |
-| **Forms** | 6 | `<UForm>` schema validation, form error handling, input type attributes, placeholder vs label usage, required indicators, submit button. |
-| **Interaction** | 6 | `<UCommandPalette>` shortcuts, `<UNotifications>` toast feedback, responsive mobile navigation, breadcrumbs, modal confirmation actions, dropdown menus. |
-| **States** | 6 | Skeleton loading states for `useFetch`, error handling states, empty data states, pending button loading indicators, success feedback, transition animations. |
-| **Accessibility** | 8 | `<UButton>` aria-labels, `<img>`/`<NuxtImg>` alt attributes, form field explicit labeling, heading hierarchy (`h1`-`h6`), skip to content link, focus-visible styles, keyboard navigation handlers, `sr-only` utility text. |
-| **Production** | 6 | Dark mode / color mode toggle support, `console.log` cleanliness check, hardcoded production URLs, inline style clean-up, `@nuxt/image` optimization, responsive layout utilities. |
+| **Foundation** | 7 (6 checks, 1 suggestion) | `<UApp>` wrapper presence, error boundary/handler, `@nuxt/ui` registration, favicon, 404 handling, metadata, color mode toggle suggestion. |
+| **Forms** | 6 (5 checks, 1 suggestion) | `<UForm>` validation schema, error surfacing (`<UFormField name>` / `@error`), semantic input types, placeholder vs label, submit controls, required indicators. |
+| **Interaction** | 5 (1 check, 4 suggestions) | `<UCommandPalette>` shortcuts (`defineShortcuts`), `useToast()` feedback, mobile navigation, breadcrumbs for nested pages, destructive action confirmation. |
+| **States** | 5 (3 checks, 2 suggestions) | Non-blocking fetch loading states (`useFetch`/`useAsyncData`/`useQuery`), fetch error handling, empty states for lists, async button pending state, submit success feedback. |
+| **Accessibility** | 7 (6 checks, 1 suggestion) | Icon-only button labels, image `alt` text, form control labels, heading hierarchy (`h1`–`h6`), skip link suggestion, focus indicator preservation, keyboard click accessibility. |
+| **Production** | 5 (3 checks, 2 suggestions) | Debug `console.*` calls, hardcoded API URLs, static inline styles (excluding CSS custom properties), `@nuxt/image` suggestion, responsive layout suggestion. |
 
 ---
 
 ## 💯 Scoring Algorithm
 
-Categories are weighted out of 100 max points:
+Only applicable **checks** contribute to the 0–100 score. Unscored **suggestions** and **not-applicable** rules/categories never affect the score; remaining applicable categories are dynamically re-normalized to 100:
 
 | Category | Max Normalized Points |
 | :--- | :---: |
+| **Accessibility** | 25 |
 | **Foundation** | 20 |
-| **Interaction** | 20 |
 | **States** | 20 |
-| **Accessibility** | 20 |
-| **Forms** | 10 |
+| **Forms** | 15 |
+| **Interaction** | 10 |
 | **Production** | 10 |
 
 ### Letter Grades
