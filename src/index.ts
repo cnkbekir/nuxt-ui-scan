@@ -5,4 +5,6 @@ export { createContext, createContextFromFiles, buildContext } from './core/cont
 export { parseFile, scanFiles } from './core/parser.js';
 export { runAudit, selectRules } from './core/runner.js';
 export { calculateScore, getGrade, CATEGORY_WEIGHTS } from './core/scoring.js';
+export { computeFixes, applyFixes, applyEditsToContent } from './core/fixer.js';
+export type { FixEdit, FileFixResult, ApplyFixesSummary } from './core/fixer.js';
 export { rules } from './rules/index.js';

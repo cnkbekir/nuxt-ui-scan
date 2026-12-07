@@ -8,6 +8,7 @@ import { faviconPresentRule } from './foundation/favicon-present.js';
 import { notFoundPageRule } from './foundation/not-found-page.js';
 import { metadataConfiguredRule } from './foundation/metadata-configured.js';
 import { colorModeConfiguredRule } from './foundation/color-mode-configured.js';
+import { nuxtUiCssImportRule } from './foundation/nuxt-ui-css-import.js';
 
 // Forms
 import { uFormSchemaRule } from './forms/u-form-schema.js';
@@ -23,6 +24,7 @@ import { toastFeedbackPresentRule } from './interaction/toast-feedback-present.j
 import { mobileNavPresentRule } from './interaction/mobile-nav-present.js';
 import { breadcrumbNavPresentRule } from './interaction/breadcrumb-nav-present.js';
 import { modalConfirmationRule } from './interaction/modal-confirmation.js';
+import { overlayVModelOpenRule } from './interaction/overlay-v-model-open.js';
 
 // States
 import { skeletonOnFetchRule } from './states/skeleton-on-fetch.js';
@@ -39,6 +41,7 @@ import { headingHierarchyRule } from './a11y/heading-hierarchy.js';
 import { skipLinkPresentRule } from './a11y/skip-link-present.js';
 import { focusVisiblePresentRule } from './a11y/focus-visible-present.js';
 import { keyboardNavAvailableRule } from './a11y/keyboard-nav-available.js';
+import { overlayAccessibleTitleRule } from './a11y/overlay-accessible-title.js';
 
 // Production
 import { noConsoleLogsRule } from './production/no-console-logs.js';
@@ -46,6 +49,7 @@ import { noHardcodedUrlsRule } from './production/no-hardcoded-urls.js';
 import { noInlineStylesRule } from './production/no-inline-styles.js';
 import { nuxtImageUsedRule } from './production/nuxt-image-used.js';
 import { responsiveLayoutPresentRule } from './production/responsive-layout-present.js';
+import { semanticUiColorRule } from './production/semantic-ui-color.js';
 
 export const rules: Rule[] = [
   // Foundation
@@ -56,6 +60,7 @@ export const rules: Rule[] = [
   notFoundPageRule,
   metadataConfiguredRule,
   colorModeConfiguredRule,
+  nuxtUiCssImportRule,
 
   // Forms
   uFormSchemaRule,
@@ -71,6 +76,7 @@ export const rules: Rule[] = [
   mobileNavPresentRule,
   breadcrumbNavPresentRule,
   modalConfirmationRule,
+  overlayVModelOpenRule,
 
   // States
   skeletonOnFetchRule,
@@ -87,6 +93,7 @@ export const rules: Rule[] = [
   skipLinkPresentRule,
   focusVisiblePresentRule,
   keyboardNavAvailableRule,
+  overlayAccessibleTitleRule,
 
   // Production
   noConsoleLogsRule,
@@ -94,4 +101,5 @@ export const rules: Rule[] = [
   noInlineStylesRule,
   nuxtImageUsedRule,
   responsiveLayoutPresentRule,
+  semanticUiColorRule,
 ];

@@ -67,6 +67,8 @@ Options:
   --framework <type>     Specify target framework: 'nuxt' or 'vue-spa' (auto-detected by default)
   --ignore <rules>       Comma-separated list of rule IDs to ignore (e.g. PRODUCTION_005,A11Y_004)
   --ignore-paths <globs> Comma-separated globs to exclude from scanning (e.g. "playground/**")
+  --fix                  Automatically apply safe fixes (v-model:open, semantic colors, input types, debug console calls)
+  --dry-run              Preview fixes without writing files (used with --fix)
   -h, --help             Display help information
   -v, --version          Display version number
 ```
@@ -100,6 +102,15 @@ npx nuxt-ui-scan --framework vue-spa --ignore PRODUCTION_004,FOUNDATION_002
 npx nuxt-ui-scan --prompt
 ```
 
+#### Preview & Apply Safe Auto-Fixes
+```bash
+npx nuxt-ui-scan --fix --dry-run
+npx nuxt-ui-scan --fix
+```
+
+#### AI Agent Skill
+A ready-to-use agent workflow skill is included at [`skills/nuxt-ui-scan/SKILL.md`](skills/nuxt-ui-scan/SKILL.md) for AI coding assistants (Claude Code, Cursor, Antigravity).
+
 #### CI/CD Pipeline Check
 ```bash
 npx nuxt-ui-scan --fail-under 80
@@ -114,16 +125,16 @@ npx nuxt-ui-scan --json > audit-report.json
 
 ## 📋 Audit Rules
 
-`nuxt-ui-scan` includes **35 deterministic rules** (**24 scored checks** + **11 unscored suggestions**) across 6 core audit categories:
+`nuxt-ui-scan` includes **39 deterministic rules** (**28 scored checks** + **11 unscored suggestions**) across 6 core audit categories:
 
 | Category | Rules | Description & Focus |
 | :--- | :---: | :--- |
-| **Foundation** | 7 (6 checks, 1 suggestion) | `<UApp>` wrapper presence, error boundary/handler, `@nuxt/ui` registration, favicon, 404 handling, metadata, color mode toggle suggestion. |
+| **Foundation** | 8 (7 checks, 1 suggestion) | `<UApp>` wrapper presence, error boundary/handler, `@nuxt/ui` registration, `@import "@nuxt/ui"` CSS check, favicon, 404 handling, metadata, color mode toggle suggestion. |
 | **Forms** | 6 (5 checks, 1 suggestion) | `<UForm>` validation schema, error surfacing (`<UFormField name>` / `@error`), semantic input types, placeholder vs label, submit controls, required indicators. |
-| **Interaction** | 5 (1 check, 4 suggestions) | `<UCommandPalette>` shortcuts (`defineShortcuts`), `useToast()` feedback, mobile navigation, breadcrumbs for nested pages, destructive action confirmation. |
+| **Interaction** | 6 (2 checks, 4 suggestions) | `<UCommandPalette>` shortcuts (`defineShortcuts`), overlay `v-model:open`, `useToast()` feedback, mobile navigation, breadcrumbs for nested pages, destructive action confirmation. |
 | **States** | 5 (3 checks, 2 suggestions) | Non-blocking fetch loading states (`useFetch`/`useAsyncData`/`useQuery`), fetch error handling, empty states for lists, async button pending state, submit success feedback. |
-| **Accessibility** | 7 (6 checks, 1 suggestion) | Icon-only button labels, image `alt` text, form control labels, heading hierarchy (`h1`–`h6`), skip link suggestion, focus indicator preservation, keyboard click accessibility. |
-| **Production** | 5 (3 checks, 2 suggestions) | Debug `console.*` calls, hardcoded API URLs, static inline styles (excluding CSS custom properties), `@nuxt/image` suggestion, responsive layout suggestion. |
+| **Accessibility** | 8 (7 checks, 1 suggestion) | Icon-only button labels, image `alt` text, form control labels, heading hierarchy (`h1`–`h6`), skip link suggestion, focus indicator preservation, keyboard click accessibility, overlay accessible title. |
+| **Production** | 6 (4 checks, 2 suggestions) | Debug `console.*` calls, hardcoded API URLs, static inline styles (excluding CSS custom properties), semantic Nuxt UI `color` props, `@nuxt/image` suggestion, responsive layout suggestion. |
 
 ---
 

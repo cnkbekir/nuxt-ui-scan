@@ -4,6 +4,7 @@ import { toastFeedbackPresentRule } from '../src/rules/interaction/toast-feedbac
 import { mobileNavPresentRule } from '../src/rules/interaction/mobile-nav-present.js';
 import { breadcrumbNavPresentRule } from '../src/rules/interaction/breadcrumb-nav-present.js';
 import { modalConfirmationRule } from '../src/rules/interaction/modal-confirmation.js';
+import { overlayVModelOpenRule } from '../src/rules/interaction/overlay-v-model-open.js';
 import { run, runTemplate, sfc } from './helpers.js';
 
 describe('INTERACTION_001 command palette shortcut', () => {
@@ -75,5 +76,18 @@ describe('INTERACTION_005 modal confirmation (suggestion)', () => {
 
   it('suggests when destructive click has no confirmation', async () => {
     expect((await runTemplate(modalConfirmationRule, '<UButton @click="deleteItem()">Delete</UButton>')).passed).toBe(false);
+  });
+});
+
+describe('INTERACTION_006 overlay v-model:open', () => {
+  it('is n/a without overlay components', async () => {
+    expect((await runTemplate(overlayVModelOpenRule, '<UButton />')).notApplicable).toBe(true);
+  });
+
+  it('flags bare v-model on overlays and passes with v-model:open', async () => {
+    expect((await runTemplate(overlayVModelOpenRule, '<UModal v-model="isOpen" title="Confirm" />')).passed).toBe(false);
+    expect((await runTemplate(overlayVModelOpenRule, '<UDrawer v-model="open" title="Menu" />')).passed).toBe(false);
+    expect((await runTemplate(overlayVModelOpenRule, '<UModal v-model:open="isOpen" title="Confirm" />')).passed).toBe(true);
+    expect((await runTemplate(overlayVModelOpenRule, '<UModal title="Confirm" />')).passed).toBe(true);
   });
 });

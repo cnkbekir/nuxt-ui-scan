@@ -37,6 +37,26 @@ function hintText(el: ElementNode, ancestors: ElementNode[]): string {
   return parts.filter(Boolean).join(' ');
 }
 
+export function detectInputTypeHint(el: ElementNode, ancestors: ElementNode[]): string | undefined {
+  if (hasSpreadProps(el)) return undefined;
+  const typeProp = getProp(el, 'type');
+  if (typeProp?.kind === 'bound') return undefined; // e.g. show/hide password toggle
+  const current = typeProp?.value ?? 'text';
+  if (current !== 'text') return undefined;
+
+  if (getStaticProp(el, 'tabindex') === '-1') return undefined; // honeypot / hidden helper inputs
+  const text = hintText(el, ancestors);
+  if (SEARCH.test(text) || /search/.test(getStaticProp(el, 'icon') ?? '')) return undefined; // filter boxes are free text
+  const hint = HINTS.find((h) => h.pattern.test(text))?.type;
+  if (hint === 'url') {
+    const placeholder = getStaticProp(el, 'placeholder') ?? '';
+    if (/^[a-z][a-z0-9+.-]*:/i.test(placeholder) && !/^https?:\/\//i.test(placeholder)) {
+      return undefined;
+    }
+  }
+  return hint;
+}
+
 export const inputTypesPresentRule: Rule = {
   id: ID,
   name: 'Inputs Use Semantic Types',
@@ -52,23 +72,14 @@ export const inputTypesPresentRule: Rule = {
     for (const file of templateFiles(ctx.vueFiles)) {
       for (const { el, ancestors } of findElements(file.templateAst, (e) => isTag(e, 'UInput', 'input'))) {
         inputs++;
-        if (hasSpreadProps(el)) continue;
-        const typeProp = getProp(el, 'type');
-        if (typeProp?.kind === 'bound') continue; // e.g. show/hide password toggle
-        const current = typeProp?.value ?? 'text';
-        if (current !== 'text') continue;
-
-        if (getStaticProp(el, 'tabindex') === '-1') continue; // honeypot / hidden helper inputs
-        const text = hintText(el, ancestors);
-        if (SEARCH.test(text) || /search/.test(getStaticProp(el, 'icon') ?? '')) continue; // filter boxes are free text
-        const hint = HINTS.find((h) => h.pattern.test(text));
-        if (!hint) continue;
+        const hintType = detectInputTypeHint(el, ancestors);
+        if (!hintType) continue;
 
         violations.push(
           elementViolation(
             file,
             el,
-            `This looks like ${hint.type === 'email' ? 'an' : 'a'} ${hint.type} field. Add type="${hint.type}"${hint.type === 'password' ? ' so the value is masked' : ' for the right mobile keyboard and autofill'}.`
+            `This looks like ${hintType === 'email' ? 'an' : 'a'} ${hintType} field. Add type="${hintType}"${hintType === 'password' ? ' so the value is masked' : ' for the right mobile keyboard and autofill'}.`
           )
         );
       }

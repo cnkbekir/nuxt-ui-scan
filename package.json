@@ -1,6 +1,6 @@
 {
   "name": "nuxt-ui-scan",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Deterministic UI/UX audit CLI for Nuxt UI & Vue projects",
   "type": "module",
   "license": "MIT",
@@ -26,7 +26,7 @@
     "accessibility"
   ],
   "bin": {
-    "nuxt-ui-scan": "./bin/nuxt-ui-scan.js"
+    "nuxt-ui-scan": "bin/nuxt-ui-scan.js"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -39,6 +39,7 @@
   "files": [
     "dist",
     "bin",
+    "skills",
     "README.md",
     "LICENSE"
   ],

@@ -2,13 +2,15 @@ import type { SFCDescriptor } from '@vue/compiler-sfc';
 import type { RootNode } from '@vue/compiler-dom';
 import type { File as BabelFile } from '@babel/types';
 
-export type FileKind = 'vue' | 'script' | 'html' | 'json' | 'asset' | 'other';
+export type FileKind = 'vue' | 'script' | 'css' | 'html' | 'json' | 'asset' | 'other';
 
 export interface ScriptBlock {
   /** Raw source of the script (whole file for .ts/.js, block content for SFCs). */
   content: string;
   /** 1-based line in the original file where `content` starts. */
   startLine: number;
+  /** 0-based character offset in the original file where `content` starts. */
+  startOffset: number;
   /** Language hint: ts, tsx, js, jsx. */
   lang: string;
   /** True for `<script setup>` blocks. */

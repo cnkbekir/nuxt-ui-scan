@@ -6,6 +6,7 @@ import { faviconPresentRule } from '../src/rules/foundation/favicon-present.js';
 import { notFoundPageRule } from '../src/rules/foundation/not-found-page.js';
 import { metadataConfiguredRule } from '../src/rules/foundation/metadata-configured.js';
 import { colorModeConfiguredRule } from '../src/rules/foundation/color-mode-configured.js';
+import { nuxtUiCssImportRule } from '../src/rules/foundation/nuxt-ui-css-import.js';
 import { run, sfc } from './helpers.js';
 
 describe('FOUNDATION_001 UApp wrapper', () => {
@@ -117,5 +118,22 @@ describe('FOUNDATION_007 color mode toggle (suggestion)', () => {
   it('suggests when missing', async () => {
     const r = await run(colorModeConfiguredRule, { 'app.vue': sfc('<div />') });
     expect(r.passed).toBe(false);
+  });
+});
+
+describe('FOUNDATION_008 Nuxt UI CSS import', () => {
+  const pkg = JSON.stringify({ dependencies: { '@nuxt/ui': '^4.1.0' } });
+
+  it('is n/a without @nuxt/ui, for v2, or when no CSS files exist', async () => {
+    expect((await run(nuxtUiCssImportRule, { 'app.css': '' })).notApplicable).toBe(true);
+    expect((await run(nuxtUiCssImportRule, { 'package.json': JSON.stringify({ dependencies: { '@nuxt/ui': '^2.20.0' } }), 'assets/css/main.css': '' })).notApplicable).toBe(true);
+    expect((await run(nuxtUiCssImportRule, { 'package.json': pkg, 'app.vue': sfc('<div />') })).notApplicable).toBe(true);
+  });
+
+  it('passes when @import "@nuxt/ui" is present and fails when missing', async () => {
+    expect((await run(nuxtUiCssImportRule, { 'package.json': pkg, 'app/assets/css/main.css': '@import "tailwindcss";\n@import "@nuxt/ui";\n' })).passed).toBe(true);
+    const r = await run(nuxtUiCssImportRule, { 'package.json': pkg, 'src/assets/main.css': '@import "tailwindcss";\n' });
+    expect(r.passed).toBe(false);
+    expect(r.violations[0].filePath).toContain('main.css');
   });
 });

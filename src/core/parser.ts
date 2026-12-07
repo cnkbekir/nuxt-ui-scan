@@ -5,7 +5,7 @@ import { parse as parseSFC } from '@vue/compiler-sfc';
 import type { FileKind, ParsedFile, ScriptBlock } from '../types/context.js';
 
 const SOURCE_PATTERNS = ['**/*.{vue,ts,tsx,js,jsx,mjs,cjs,mts,cts}'];
-const META_PATTERNS = ['package.json', 'index.html', 'public/**/*', 'src/public/**/*', 'app/public/**/*'];
+const META_PATTERNS = ['package.json', 'index.html', '**/*.css', 'public/**/*', 'src/public/**/*', 'app/public/**/*'];
 
 export const DEFAULT_IGNORE = [
   '**/node_modules/**',
@@ -62,6 +62,7 @@ export function detectKind(relativePath: string): FileKind {
   const lower = relativePath.toLowerCase();
   if (lower.endsWith('.vue')) return 'vue';
   if (/\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/.test(lower) && !lower.endsWith('.d.ts')) return 'script';
+  if (lower.endsWith('.css')) return 'css';
   if (lower.endsWith('.html')) return 'html';
   if (lower.endsWith('.json')) return 'json';
   if (/(^|\/)public\//.test(lower)) return 'asset';
@@ -83,7 +84,7 @@ export function parseFile(filePath: string, relativePath: string, content: strin
   const file: ParsedFile = { filePath, relativePath: normalized, kind, content, scripts: [] };
 
   if (kind === 'script') {
-    file.scripts.push({ content, startLine: 1, lang: scriptLang(normalized), setup: false });
+    file.scripts.push({ content, startLine: 1, startOffset: 0, lang: scriptLang(normalized), setup: false });
     return file;
   }
 
@@ -106,6 +107,7 @@ export function parseFile(filePath: string, relativePath: string, content: strin
       blocks.push({
         content: descriptor.script.content,
         startLine: descriptor.script.loc.start.line,
+        startOffset: descriptor.script.loc.start.offset,
         lang: descriptor.script.lang ?? 'js',
         setup: false,
       });
@@ -115,6 +117,7 @@ export function parseFile(filePath: string, relativePath: string, content: strin
       blocks.push({
         content: descriptor.scriptSetup.content,
         startLine: descriptor.scriptSetup.loc.start.line,
+        startOffset: descriptor.scriptSetup.loc.start.offset,
         lang: descriptor.scriptSetup.lang ?? 'js',
         setup: true,
       });

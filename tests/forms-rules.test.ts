@@ -57,6 +57,7 @@ describe('FORMS_003 semantic input types', () => {
     '<UInput v-model="pw" :type="show ? \'text\' : \'password\'" />',
     '<UInput v-model="state.name" />',
     '<UInput v-model="q" icon="i-lucide-search" placeholder="Filter emails…" />',
+    '<UInput v-model="state.wowzaUrl" placeholder="mp4:amazons3/bucket/file.mp4" />',
     '<input v-model="hp.website" tabindex="-1">',
   ])('passes: %s', async (tpl) => {
     expect((await runTemplate(inputTypesPresentRule, tpl)).passed).toBe(true);

@@ -4,6 +4,7 @@ import { noHardcodedUrlsRule } from '../src/rules/production/no-hardcoded-urls.j
 import { responsiveLayoutPresentRule } from '../src/rules/production/responsive-layout-present.js';
 import { nuxtImageUsedRule } from '../src/rules/production/nuxt-image-used.js';
 import { noInlineStylesRule } from '../src/rules/production/no-inline-styles.js';
+import { semanticUiColorRule } from '../src/rules/production/semantic-ui-color.js';
 import { run, runTemplate, sfc } from './helpers.js';
 
 describe('PRODUCTION_001 no debug console calls', () => {
@@ -71,5 +72,21 @@ describe('PRODUCTION_005 no static inline styles', () => {
     expect((await runTemplate(noInlineStylesRule, '<div style="color: red" />')).passed).toBe(false);
     expect((await runTemplate(noInlineStylesRule, '<div :style="{ color }" />')).passed).toBe(true);
     expect((await runTemplate(noInlineStylesRule, '<div style="--tw-gradient-via-position: 62%; --accent: #fff" />')).passed).toBe(true);
+  });
+});
+
+describe('PRODUCTION_006 semantic Nuxt UI color props', () => {
+  it('is n/a when no Nuxt UI component has a static color prop', async () => {
+    expect((await runTemplate(semanticUiColorRule, '<UButton :color="c" label="Go" />')).notApplicable).toBe(true);
+  });
+
+  it('flags raw Tailwind colors and passes semantic colors', async () => {
+    const r = await runTemplate(semanticUiColorRule, '<UButton color="red" label="Delete" /><UBadge color="gray" label="Draft" />');
+    expect(r.passed).toBe(false);
+    expect(r.violations).toHaveLength(2);
+    expect(r.violations[0].fixSuggestion).toContain('color="error"');
+    expect(r.violations[1].fixSuggestion).toContain('color="neutral"');
+
+    expect((await runTemplate(semanticUiColorRule, '<UButton color="error" label="Delete" /><UBadge color="neutral" label="Draft" />')).passed).toBe(true);
   });
 });

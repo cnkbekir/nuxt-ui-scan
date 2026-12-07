@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import * as p from '@clack/prompts';
 import pc from 'picocolors';
 import { createContext } from './core/context.js';
+import { applyFixes, computeFixes, type ApplyFixesSummary } from './core/fixer.js';
 import { runAudit } from './core/runner.js';
 import { rules } from './rules/index.js';
 import { reportConsole } from './reporters/console.js';
@@ -12,6 +13,10 @@ import { reportJSON } from './reporters/json.js';
 import { generateAIPrompt } from './reporters/ai-prompt.js';
 import type { FrameworkType } from './types/context.js';
 import type { AuditSummary } from './types/result.js';
+
+process.stdout.on('error', (err: NodeJS.ErrnoException) => {
+  if (err.code === 'EPIPE') process.exit(0);
+});
 
 interface ScanConfig {
   framework?: FrameworkType;
@@ -57,6 +62,8 @@ cli
   .option('--framework <type>', 'Force framework: nuxt or vue-spa (auto-detected by default)')
   .option('--ignore <rules>', 'Comma-separated rule IDs to skip (e.g. PRODUCTION_005,A11Y_004)')
   .option('--ignore-paths <globs>', 'Comma-separated globs to exclude from scanning (e.g. "playground/**")')
+  .option('--fix', 'Automatically apply safe fixes (v-model:open, semantic colors, input types, debug console calls)')
+  .option('--dry-run', 'Preview fixes without writing files (used with --fix)')
   .action(async (dir: string | undefined, options: Record<string, any>) => {
     const projectDir = path.resolve(dir ?? '.');
     const config = loadConfig(projectDir);
@@ -76,15 +83,30 @@ cli
 
     const machine = Boolean(options.json || options.prompt);
     const spinner = machine ? undefined : p.spinner();
+    const shouldFix = Boolean(options.fix);
+    const dryRun = Boolean(options.dryRun);
 
     let summary: AuditSummary;
+    let fixSummary: ApplyFixesSummary | undefined;
+    let beforeScore: number | undefined;
     try {
       if (spinner) {
         p.intro(pc.bgCyan(pc.black(' nuxt-ui-scan ')));
         spinner.start('Scanning project…');
       }
-      const ctx = await createContext(projectDir, { framework, ignore: ignorePaths });
+      let ctx = await createContext(projectDir, { framework, ignore: ignorePaths });
       summary = await runAudit(ctx, { ignoreRules });
+
+      if (shouldFix) {
+        beforeScore = summary.totalScore;
+        const computed = computeFixes(ctx, ignoreRules);
+        fixSummary = applyFixes(computed, dryRun);
+        if (!dryRun && fixSummary.fixesApplied > 0) {
+          ctx = await createContext(projectDir, { framework, ignore: ignorePaths });
+          summary = await runAudit(ctx, { ignoreRules });
+        }
+      }
+
       spinner?.stop(`Scanned ${ctx.files.length} files (${ctx.framework})`);
     } catch (error) {
       spinner?.stop('Scan failed');
@@ -94,9 +116,41 @@ cli
       process.exit(1);
     }
 
-    if (options.json) console.log(reportJSON(summary, rules));
-    else if (options.prompt) console.log(generateAIPrompt(summary, rules));
-    else reportConsole(summary, rules, { verbose: Boolean(options.verbose) });
+    if (options.json) {
+      const rawJson = reportJSON(summary, rules);
+      if (fixSummary) {
+        const parsed = JSON.parse(rawJson);
+        parsed.fixes = {
+          dryRun,
+          filesChanged: fixSummary.filesChanged,
+          fixesApplied: fixSummary.fixesApplied,
+        };
+        console.log(JSON.stringify(parsed, null, 2));
+      } else {
+        console.log(rawJson);
+      }
+    } else if (options.prompt) {
+      console.log(generateAIPrompt(summary, rules));
+    } else {
+      if (fixSummary) {
+        if (fixSummary.fixesApplied === 0) {
+          p.log.info(pc.dim('No auto-fixable issues found.'));
+        } else {
+          const verb = dryRun ? 'Would apply' : 'Applied';
+          const lines = fixSummary.details.map(
+            (f) => `  ${pc.green('✓')} ${f.relativePath} ${pc.dim(`(${f.edits.map((e) => `${e.ruleId}:${e.line}`).join(', ')})`)}`
+          );
+          const scoreDelta =
+            !dryRun && beforeScore !== undefined && beforeScore !== summary.totalScore
+              ? pc.dim(`  ·  score ${beforeScore} → ${summary.totalScore}`)
+              : '';
+          p.log.success(
+            `${verb} ${pc.bold(String(fixSummary.fixesApplied))} fix(es) in ${pc.bold(String(fixSummary.filesChanged))} file(s)${scoreDelta}\n${lines.join('\n')}`
+          );
+        }
+      }
+      reportConsole(summary, rules, { verbose: Boolean(options.verbose) });
+    }
 
     if (failUnder !== undefined && summary.totalScore < failUnder) {
       if (!machine) p.log.error(pc.red(`Score ${summary.totalScore} is below threshold ${failUnder}`));

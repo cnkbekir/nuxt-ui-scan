@@ -6,6 +6,7 @@ import { headingHierarchyRule } from '../src/rules/a11y/heading-hierarchy.js';
 import { skipLinkPresentRule } from '../src/rules/a11y/skip-link-present.js';
 import { focusVisiblePresentRule } from '../src/rules/a11y/focus-visible-present.js';
 import { keyboardNavAvailableRule } from '../src/rules/a11y/keyboard-nav-available.js';
+import { overlayAccessibleTitleRule } from '../src/rules/a11y/overlay-accessible-title.js';
 import { runTemplate } from './helpers.js';
 
 describe('A11Y_001 icon-only buttons', () => {
@@ -146,5 +147,20 @@ describe('A11Y_007 clickable non-interactive elements', () => {
     '<div @click="onLink" v-html="html" />',
   ])('passes: %s', async (tpl) => {
     expect((await runTemplate(keyboardNavAvailableRule, tpl)).passed).toBe(true);
+  });
+});
+
+describe('A11Y_008 overlay accessible title', () => {
+  it('is n/a without UModal/UDrawer/USlideover', async () => {
+    expect((await runTemplate(overlayAccessibleTitleRule, '<div />')).notApplicable).toBe(true);
+  });
+
+  it('flags overlays missing title/slots and passes when title, aria-label, or slot is set', async () => {
+    expect((await runTemplate(overlayAccessibleTitleRule, '<UModal v-model:open="open"><p>Body</p></UModal>')).passed).toBe(false);
+    expect((await runTemplate(overlayAccessibleTitleRule, '<UDrawer v-model:open="open"><p>Body</p></UDrawer>')).passed).toBe(false);
+    expect((await runTemplate(overlayAccessibleTitleRule, '<UModal v-model:open="open" title="Edit user" />')).passed).toBe(true);
+    expect((await runTemplate(overlayAccessibleTitleRule, '<UModal v-model:open="open"><template #header><h3>Edit</h3></template></UModal>')).passed).toBe(true);
+    expect((await runTemplate(overlayAccessibleTitleRule, '<UModal v-model:open="open"><template #content><UCard /></template></UModal>')).passed).toBe(true);
+    expect((await runTemplate(overlayAccessibleTitleRule, '<USlideover v-model:open="open" aria-label="Filters" />')).passed).toBe(true);
   });
 });
