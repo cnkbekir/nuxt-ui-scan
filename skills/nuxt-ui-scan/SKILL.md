@@ -7,6 +7,10 @@ description: Run deterministic AST-based UI/UX, accessibility, forms, states, an
 
 Use `nuxt-ui-scan` to verify UI/UX quality, accessibility, forms, async states, and Nuxt UI v4 patterns after creating or editing `.vue` components, forms, overlays, or data-fetching logic.
 
+## 0. Prefer the MCP tools when available
+
+If the `nuxt-ui-scan` MCP server is connected (`claude mcp add nuxt-ui-scan -- npx -y nuxt-ui-scan@latest mcp`), use its tools instead of the shell commands below: `scan_project` (plan or JSON), `fix_project` (call with `dryRun: true` first, then `dryRun: false`), `explain_rule` for any rule ID you do not recognise, and `list_rules`.
+
 ## 1. Scan the Project
 
 Run the machine-readable JSON output or AI remediation prompt:
@@ -40,6 +44,8 @@ Fix remaining **Required fixes** (`kind: "check"`) file by file, prioritizing:
 4. **Foundation & Production**: Ensure `<UApp>` wraps the root template, `@import "@nuxt/ui"` is in CSS, error boundaries/404 routes exist, and API URLs live in runtime config.
 
 ## 4. Verify
+
+For details and flagged/passing examples of any rule, see `https://cnkbekir.github.io/nuxt-ui-scan/rules/<rule-id-lowercase-with-dash>.md` (e.g. `a11y-002.md`).
 
 Re-run the scan to confirm the score improves and no new check violations remain:
 

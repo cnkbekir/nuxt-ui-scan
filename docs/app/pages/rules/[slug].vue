@@ -23,6 +23,9 @@ for (const s of sentences) {
 description = description.trim()
 
 useSeoMeta({ title, description, ogTitle: title, ogDescription: description })
+
+const { siteUrl } = useRuntimeConfig().public
+useHead({ link: [{ rel: 'alternate', type: 'text/markdown', href: `${siteUrl}/rules/${rule.slug}.md` }] })
 </script>
 
 <template>

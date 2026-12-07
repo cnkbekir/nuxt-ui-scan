@@ -9,3 +9,8 @@ export { computeFixes, applyFixes, applyEditsToContent } from './core/fixer.js';
 export type { FixEdit, FileFixResult, ApplyFixesSummary } from './core/fixer.js';
 export { rules } from './rules/index.js';
 export { reportSARIF, reportGitHubAnnotations } from './reporters/sarif.js';
+export { ruleNotes, ruleDocsUrl, ruleSlug, DOCS_URL } from './rules/notes.js';
+export type { RuleNote } from './rules/notes.js';
+export { loadConfig } from './core/config.js';
+export type { ScanConfig } from './core/config.js';
+export { createMcpServer } from './mcp/server.js';

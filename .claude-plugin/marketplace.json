@@ -1,0 +1,15 @@
+{
+  "name": "nuxt-ui-scan",
+  "description": "UI/UX audit tooling for Nuxt UI and Vue projects",
+  "owner": {
+    "name": "Bekir Çankaya",
+    "url": "https://github.com/cnkbekir"
+  },
+  "plugins": [
+    {
+      "name": "nuxt-ui-scan",
+      "source": "./plugin",
+      "description": "MCP server and skill for auditing Nuxt UI and Vue apps: 0–100 score, file:line findings, safe auto-fixes and rule docs."
+    }
+  ]
+}

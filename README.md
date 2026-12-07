@@ -1,13 +1,13 @@
 # nuxt-ui-scan 🔍
 
-> **UI/UX audit CLI for Nuxt UI & Vue: scores your app 0–100 and finds accessibility, form, loading-state and production issues in seconds.**
+> **UI/UX audit CLI and MCP server for Nuxt UI & Vue: scores your app 0–100 and finds accessibility, form, loading-state and production issues in seconds. Built for AI coding agents.**
 
 [![npm version](https://img.shields.io/npm/v/nuxt-ui-scan.svg?color=green)](https://www.npmjs.com/package/nuxt-ui-scan)
 [![npm downloads](https://img.shields.io/npm/dm/nuxt-ui-scan.svg)](https://www.npmjs.com/package/nuxt-ui-scan)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Node.js Version](https://img.shields.io/badge/node-%3E%3D18.0.0-blue.svg)](https://nodejs.org)
 
-**📖 Docs & full rule reference: [cnkbekir.github.io/nuxt-ui-scan](https://cnkbekir.github.io/nuxt-ui-scan/)**
+**📖 Docs & full rule reference: [cnkbekir.github.io/nuxt-ui-scan](https://cnkbekir.github.io/nuxt-ui-scan/)** · for LLMs: [`llms.txt`](https://cnkbekir.github.io/nuxt-ui-scan/llms.txt) / [`llms-full.txt`](https://cnkbekir.github.io/nuxt-ui-scan/llms-full.txt)
 
 `nuxt-ui-scan` performs static AST-based and structural audits on any codebase using **Nuxt UI** — including **Vue (Vite)** and **Nuxt** applications. It computes a normalized **0–100 UI/UX quality score** with letter grades (A–F), applies safe auto-fixes, and can generate paste-ready **AI remediation plans** for AI Coding Agents (Claude, Cursor, Copilot).
 
@@ -32,12 +32,45 @@ $ npx nuxt-ui-scan
 
 ---
 
+## 🤖 Use with AI coding agents
+
+`nuxt-ui-scan` is designed to be run by agents (Claude Code, Cursor, Copilot, Codex, Windsurf…) after they create or edit Nuxt UI components. Pick one:
+
+**MCP server** (recommended): tools `scan_project`, `fix_project` (dry run by default), `list_rules`, `explain_rule`.
+
+```bash
+# Claude Code
+claude mcp add nuxt-ui-scan -- npx -y nuxt-ui-scan@latest mcp
+```
+
+```jsonc
+// Cursor (.cursor/mcp.json), VS Code (.vscode/mcp.json uses "servers"), Windsurf, any MCP client
+{ "mcpServers": { "nuxt-ui-scan": { "command": "npx", "args": ["-y", "nuxt-ui-scan@latest", "mcp"] } } }
+```
+
+**Claude Code plugin** (MCP server + skill in one step):
+
+```bash
+/plugin install nuxt-ui-scan --marketplace cnkbekir/nuxt-ui-scan
+```
+
+**Agent skill** for any agent that reads `SKILL.md` ([`skills/nuxt-ui-scan`](skills/nuxt-ui-scan/SKILL.md)):
+
+```bash
+npx skills add cnkbekir/nuxt-ui-scan
+```
+
+**No setup**: tell the agent to run `npx nuxt-ui-scan --prompt` and follow the plan it prints. Docs for LLMs: [`llms.txt`](https://cnkbekir.github.io/nuxt-ui-scan/llms.txt).
+
+---
+
 ## ✨ Features
 
 - ⚡ **Deterministic Static Audits**: Real Vue template AST (`@vue/compiler-dom`) and JS/TS script AST (`@babel/parser`) analysis across `.vue`, `.ts`, and `.js` files.
 - 🎯 **Checks vs. Suggestions**: Separates concrete, scored defects (`check`) from unscored UX recommendations (`suggestion`), excluding non-applicable rules automatically.
 - 📊 **Normalized 0–100 Scoring Math**: Category-weighted scoring with dynamic re-normalization across applicable categories (`A`, `B`, `C`, `D`, `F`).
 - 🎨 **Beautiful Terminal UI**: Interactive prompts and visual progress bars powered by `@clack/prompts` and `picocolors`.
+- 🔌 **MCP Server (`nuxt-ui-scan mcp`)**: Lets AI agents scan, auto-fix and look up rules as tools, with a Claude Code plugin and an agent skill.
 - 🤖 **AI Remediation Mode (`--prompt`)**: Generates structured Markdown prompts designed for AI coding assistants to automatically fix reported violations.
 - ⚙️ **CI/CD Ready**: GitHub Action, SARIF for code scanning, inline pull request annotations, `--json` output and strict exit codes via `--fail-under <score>`.
 
@@ -280,7 +313,7 @@ node bin/nuxt-ui-scan.js .
 pnpm build && cd docs && pnpm install && pnpm dev
 ```
 
-Rule pages on the docs site are generated from the rule metadata in `src/rules/` plus the notes in `docs/app/data/rule-notes.json`. When you add a rule, add its entry there too.
+Rule pages on the docs site are generated from the rule metadata in `src/rules/` plus the notes in `src/rules/notes.json` (also served by the MCP `explain_rule` tool and published as `llms.txt` / Markdown pages). When you add a rule, add its entry there too; a test fails otherwise.
 
 For release workflows and version management instructions, see [CONTRIBUTING.md](CONTRIBUTING.md).
 

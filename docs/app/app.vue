@@ -3,7 +3,10 @@ const { siteUrl } = useRuntimeConfig().public
 const route = useRoute()
 
 useHead({
-  link: [{ rel: 'canonical', href: () => `${siteUrl}${route.path === '/' ? '/' : route.path.replace(/\/$/, '')}` }],
+  link: [
+    { rel: 'canonical', href: () => `${siteUrl}${route.path === '/' ? '/' : route.path.replace(/\/$/, '')}` },
+    { rel: 'alternate', type: 'text/plain', title: 'LLM-friendly docs', href: `${siteUrl}/llms.txt` },
+  ],
 })
 
 useSeoMeta({

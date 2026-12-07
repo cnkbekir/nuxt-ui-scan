@@ -73,7 +73,7 @@
   },
   "FORMS_005": {
     "why": "Users expect both clicking a submit button and pressing Enter inside a form field to submit the form. A @submit form without a submit control breaks Enter-key submission, while a submit button without @submit does nothing when activated.",
-    "detects": "Checks each <UForm> for mismatches between @submit and submit controls (<UButton type=\"submit\">, <button> with default/submit type, <input type=\"submit\">, or an external element with form=\"<id>\"). Exempts <UForm> with v-bind spread props and allows missing submit buttons when the file calls .submit() programmatically; returns not applicable if no <UForm> exists.",
+    "detects": "Checks each <UForm> for mismatches between @submit and submit controls (<UButton type=\"submit\">, <button> with default/submit type, <input type=\"submit\">, or an external element with `form=\"<id>\"`). Exempts <UForm> with v-bind spread props and allows missing submit buttons when the file calls .submit() programmatically; returns not applicable if no <UForm> exists.",
     "bad": "<template>\n  <UForm :schema=\"schema\" :state=\"state\" @submit=\"onSubmit\">\n    <UFormField label=\"Email\" name=\"email\">\n      <UInput v-model=\"state.email\" />\n    </UFormField>\n    <UButton label=\"Save\" @click=\"onSubmit\" />\n  </UForm>\n</template>",
     "good": "<template>\n  <UForm :schema=\"schema\" :state=\"state\" @submit=\"onSubmit\">\n    <UFormField label=\"Email\" name=\"email\">\n      <UInput v-model=\"state.email\" />\n    </UFormField>\n    <UButton type=\"submit\" label=\"Save\" />\n  </UForm>\n</template>"
   },
@@ -103,7 +103,7 @@
   },
   "INTERACTION_004": {
     "why": "Deeply nested routes can leave users disoriented about where they are in an application's hierarchy. Breadcrumbs show the current path and provide one-click navigation back to parent sections.",
-    "detects": "Checks for Vue pages nested two or more directories below pages/ (pages/<dir>/<subdir>/<file>.vue) and verifies whether <UBreadcrumb> appears in any template. Returns not applicable if no deeply nested pages exist.",
+    "detects": "Checks for Vue pages nested two or more directories below pages/ (`pages/<dir>/<subdir>/<file>.vue`) and verifies whether <UBreadcrumb> appears in any template. Returns not applicable if no deeply nested pages exist.",
     "bad": "<!-- app/pages/settings/billing/invoices.vue -->\n<template>\n  <UPageHeader title=\"Invoices\" />\n</template>",
     "good": "<!-- app/pages/settings/billing/invoices.vue -->\n<template>\n  <UBreadcrumb :items=\"items\" />\n  <UPageHeader title=\"Invoices\" />\n</template>"
   },

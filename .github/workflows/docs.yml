@@ -46,6 +46,13 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm generate
 
+      - name: RULES.md is up to date
+        run: |
+          if ! git diff --exit-code RULES.md; then
+            echo "::error::RULES.md is stale. Run: pnpm build && pnpm --dir docs export-rules"
+            exit 1
+          fi
+
       - name: Dogfood — scan the docs site with nuxt-ui-scan
         run: node bin/nuxt-ui-scan.js docs --ignore-paths ".nuxt/**,.output/**,node_modules/**"
 

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import * as p from '@clack/prompts';
 import pc from 'picocolors';
+import { loadConfig } from './core/config.js';
 import { createContext } from './core/context.js';
 import { applyFixes, computeFixes, type ApplyFixesSummary } from './core/fixer.js';
 import { runAudit } from './core/runner.js';
@@ -18,25 +19,6 @@ import type { AuditSummary } from './types/result.js';
 process.stdout.on('error', (err: NodeJS.ErrnoException) => {
   if (err.code === 'EPIPE') process.exit(0);
 });
-
-interface ScanConfig {
-  framework?: FrameworkType;
-  ignoreRules?: string[];
-  ignorePaths?: string[];
-}
-
-function loadConfig(projectDir: string): ScanConfig {
-  for (const configFile of ['.scanrc.json', 'nuxt-ui-scan.config.json']) {
-    const fullPath = path.join(projectDir, configFile);
-    if (!fs.existsSync(fullPath)) continue;
-    try {
-      return JSON.parse(fs.readFileSync(fullPath, 'utf-8'));
-    } catch {
-      console.error(`nuxt-ui-scan: could not parse ${configFile}; ignoring it.`);
-    }
-  }
-  return {};
-}
 
 function readVersion(): string {
   try {
@@ -69,7 +51,7 @@ cli
   .option('--dry-run', 'Preview fixes without writing files (used with --fix)')
   .action(async (dir: string | undefined, options: Record<string, any>) => {
     const projectDir = path.resolve(dir ?? '.');
-    const config = loadConfig(projectDir);
+    const config = loadConfig(projectDir, (m) => console.error(m));
     const failUnder = options.failUnder !== undefined ? Number(options.failUnder) : undefined;
     const framework = (options.framework as FrameworkType | undefined) ?? config.framework;
     const ignoreRules = Array.from(new Set([...(config.ignoreRules ?? []), ...splitList(options.ignore)]));
@@ -83,7 +65,7 @@ cli
       console.error('nuxt-ui-scan: --annotations cannot be combined with --json or --prompt (both write to stdout).');
       process.exit(2);
     }
-    if (!fs.existsSync(projectDir)) {
+    if (!fs.existsSync(projectDir) || !fs.statSync(projectDir).isDirectory()) {
       console.error(`nuxt-ui-scan: directory not found: ${projectDir}`);
       process.exit(2);
     }
@@ -175,6 +157,13 @@ cli
       if (!machine) p.log.error(pc.red(`Score ${summary.totalScore} is below threshold ${failUnder}`));
       process.exit(1);
     }
+  });
+
+cli
+  .command('mcp', 'Start an MCP server (stdio) so AI coding agents can scan, fix and look up rules')
+  .action(async () => {
+    const { startMcpServer } = await import('./mcp/server.js');
+    await startMcpServer(readVersion());
   });
 
 cli.help();
