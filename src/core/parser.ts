@@ -21,6 +21,9 @@ export const DEFAULT_IGNORE = [
   '**/.wrangler/**',
   '**/*.d.ts',
   '**/*.min.js',
+  // Module playgrounds are component showcases, not the app. Scan one directly to audit it.
+  '**/playground/**',
+  '**/playgrounds/**',
 ];
 
 /** Files larger than this are listed but not read. */

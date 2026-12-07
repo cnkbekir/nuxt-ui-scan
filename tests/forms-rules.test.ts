@@ -43,6 +43,11 @@ describe('FORMS_002 validation errors displayed', () => {
 });
 
 describe('FORMS_003 semantic input types', () => {
+  it('accepts inputmode matching the detected type (except password)', async () => {
+    expect((await runTemplate(inputTypesPresentRule, '<UInput v-model="state.email" inputmode="email" autocomplete="email" />')).passed).toBe(true);
+    expect((await runTemplate(inputTypesPresentRule, '<UInput v-model="state.password" inputmode="password" />')).passed).toBe(false);
+  });
+
   it('flags email/password/url fields typed as text', async () => {
     const r = await runTemplate(
       inputTypesPresentRule,
@@ -65,6 +70,11 @@ describe('FORMS_003 semantic input types', () => {
 });
 
 describe('FORMS_004 required fields (suggestion)', () => {
+  it('does not suggest required on forms whose fields have no label (no asterisk can be drawn)', async () => {
+    const tpl = '<UForm :schema="s" :state="st"><UFormField name="a"><UInput placeholder="A" /></UFormField></UForm>';
+    expect((await runTemplate(requiredFieldsMarkedRule, tpl)).passed).toBe(true);
+  });
+
   it('suggests when no field is required', async () => {
     expect((await runTemplate(requiredFieldsMarkedRule, `<UForm :schema="s" :state="st">${FIELD}</UForm>`)).passed).toBe(false);
   });

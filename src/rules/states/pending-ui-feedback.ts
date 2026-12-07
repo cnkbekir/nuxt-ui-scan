@@ -36,7 +36,7 @@ export const pendingUiFeedbackRule: Rule = {
     const fix = 'Add loading-auto (Nuxt UI tracks the promise for you) or bind :loading to a pending flag.';
 
     for (const file of templateFiles(ctx.vueFiles)) {
-      const asyncNames = asyncFunctionNames(file);
+      const asyncNames = asyncFunctionNames(file, { awaitingOnly: true });
 
       for (const { el } of findElements(file.templateAst, (e) => isTag(e, 'UButton'))) {
         if (!callsAsync(directiveExp(getEvent(el, 'click')), asyncNames)) continue;

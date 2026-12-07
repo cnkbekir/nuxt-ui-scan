@@ -39,7 +39,7 @@ $ npx nuxt-ui-scan
 - 📊 **Normalized 0–100 Scoring Math**: Category-weighted scoring with dynamic re-normalization across applicable categories (`A`, `B`, `C`, `D`, `F`).
 - 🎨 **Beautiful Terminal UI**: Interactive prompts and visual progress bars powered by `@clack/prompts` and `picocolors`.
 - 🤖 **AI Remediation Mode (`--prompt`)**: Generates structured Markdown prompts designed for AI coding assistants to automatically fix reported violations.
-- ⚙️ **CI/CD Ready**: Machine-readable `--json` output and strict exit codes via `--fail-under <score>`.
+- ⚙️ **CI/CD Ready**: GitHub Action, SARIF for code scanning, inline pull request annotations, `--json` output and strict exit codes via `--fail-under <score>`.
 
 ---
 
@@ -84,6 +84,8 @@ Options:
   --json                 Output results as machine-readable JSON
   --prompt               Generate an AI remediation prompt (Markdown)
   --verbose              Show every issue and suggestion detail
+  --sarif <file>         Also write a SARIF 2.1.0 report (GitHub code scanning) to <file>
+  --annotations          Also print GitHub Actions annotations (findings on the pull request diff)
   --fail-under <score>   Exit with code 1 if score is below specified threshold
   --framework <type>     Specify target framework: 'nuxt' or 'vue-spa' (auto-detected by default)
   --ignore <rules>       Comma-separated list of rule IDs to ignore (e.g. PRODUCTION_005,A11Y_004)
@@ -137,10 +139,65 @@ A ready-to-use agent workflow skill is included at [`skills/nuxt-ui-scan/SKILL.m
 npx nuxt-ui-scan --fail-under 80
 ```
 
+See [GitHub Actions](#-github-actions) for pull request annotations and code scanning.
+
 #### JSON Output for Custom Tooling
 ```bash
 npx nuxt-ui-scan --json > audit-report.json
 ```
+
+---
+
+## 🤖 GitHub Actions
+
+Add the action to a workflow. Findings show up as annotations on the pull request diff, and the job fails when the score drops below `fail-under`:
+
+```yaml
+# .github/workflows/ui-audit.yml
+name: UI audit
+on: [pull_request]
+
+jobs:
+  nuxt-ui-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: cnkbekir/nuxt-ui-scan@v0
+        with:
+          fail-under: 80
+```
+
+| Input | Default | Description |
+| :--- | :--- | :--- |
+| `directory` | `.` | Project directory to scan (for monorepos, e.g. `apps/web`). |
+| `fail-under` | – | Fail when the score (0–100) is below this value. |
+| `ignore` | – | Comma-separated rule IDs to skip. |
+| `ignore-paths` | – | Comma-separated globs to exclude. |
+| `framework` | auto | `nuxt` or `vue-spa`. |
+| `annotations` | `true` | Show findings on the pull request diff. |
+| `sarif-file` | `nuxt-ui-scan.sarif` | Where to write the SARIF report. |
+| `upload-sarif` | `false` | Upload the report to GitHub code scanning. |
+| `version` | `latest` | `nuxt-ui-scan` version from npm. |
+
+Outputs: `score`, `grade`, `sarif-file`.
+
+GitHub shows at most 10 warning annotations per step on the diff; the heaviest checks come first. To keep every finding as a code scanning alert in the **Security** tab, set `upload-sarif: true` and grant the permission. Private repositories need GitHub Advanced Security for this.
+
+```yaml
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      # …
+      - uses: cnkbekir/nuxt-ui-scan@v0
+        with:
+          upload-sarif: true
+```
+
+Other CI systems can run the CLI directly: `npx nuxt-ui-scan --sarif nuxt-ui-scan.sarif --fail-under 80`.
 
 ---
 

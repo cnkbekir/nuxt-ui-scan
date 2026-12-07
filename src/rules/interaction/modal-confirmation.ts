@@ -5,6 +5,8 @@ import { elementViolation, notApplicable, result } from '../helpers.js';
 
 const ID = 'INTERACTION_005';
 const DESTRUCTIVE = /\b(delete|remove|destroy|purge)\w*\s*\(/i;
+// Clearing local UI state (a picked file, a toast, a filter chip) needs no confirmation.
+const LOCAL_UI = /\bremove(Files?|Toasts?|Tags?|Chips?|Filters?|Attachments?|Uploads?)\b/;
 const CONFIRM = /\bconfirm\s*\(|useOverlay\s*\(|\.open\s*\(/;
 
 export const modalConfirmationRule: Rule = {
@@ -22,9 +24,10 @@ export const modalConfirmationRule: Rule = {
     for (const file of templateFiles(ctx.vueFiles)) {
       const scriptText = file.scripts.map((b) => b.content).join('\n');
       const fileConfirms = CONFIRM.test(scriptText) || (projectHasModal && /UModal/.test(file.template ?? ''));
-      for (const { el } of findElements(file.templateAst, (e) => isTag(e, 'UButton', 'button', 'UDropdownMenu'))) {
+      for (const { el, ancestors } of findElements(file.templateAst, (e) => isTag(e, 'UButton', 'button', 'UDropdownMenu'))) {
         const handler = directiveExp(getEvent(el, 'click'));
-        if (!handler || !DESTRUCTIVE.test(`${handler}(`)) continue;
+        if (!handler || !DESTRUCTIVE.test(`${handler}(`) || LOCAL_UI.test(handler)) continue;
+        if (ancestors.some((a) => isTag(a, 'UFileUpload'))) continue;
         destructiveButtons++;
         if (fileConfirms) continue;
         violations.push(elementViolation(file, el, 'Ask for confirmation first (e.g. a <UModal> or useOverlay()), and offer undo when possible.'));

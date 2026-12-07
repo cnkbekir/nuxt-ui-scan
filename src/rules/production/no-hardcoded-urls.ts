@@ -17,6 +17,9 @@ const IGNORED_DOMAINS = [
   'github.com',
   'raw.githubusercontent.com',
   'api.iconify.design',
+  // Public mock-data APIs used by demos.
+  'jsonplaceholder.typicode.com',
+  'dummyjson.com',
 ];
 
 const FETCHERS = /^(fetch|\$fetch|ofetch|useFetch|useLazyFetch|axios|axios\.(get|post|put|patch|delete|head|request)|ky|ky\.(get|post|put|patch|delete)|got|request|http\.(get|post|put|patch|delete)|api\.(get|post|put|patch|delete))$/;

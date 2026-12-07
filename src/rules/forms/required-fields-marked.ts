@@ -1,6 +1,7 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import { findElements, hasProp, isTag, templateFiles } from '../../core/template.js';
+import { formFieldHasLabel } from './shared.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
 const ID = 'FORMS_004';
@@ -20,7 +21,8 @@ export const requiredFieldsMarkedRule: Rule = {
       for (const { el: form } of findElements(file.templateAst, (e) => isTag(e, 'UForm'))) {
         if (!hasProp(form, 'schema', 'validate')) continue;
         validatedForms++;
-        const fields = findElements(form, (e) => isTag(e, 'UFormField', 'UFormGroup'));
+        // The asterisk is drawn next to the label, so unlabeled fields cannot show it.
+        const fields = findElements(form, (e) => isTag(e, 'UFormField', 'UFormGroup') && formFieldHasLabel(e));
         if (fields.length === 0) continue;
         if (fields.some(({ el }) => hasProp(el, 'required'))) continue;
         violations.push(

@@ -29,11 +29,19 @@ describe('INTERACTION_002 toast feedback (suggestion)', () => {
 
   it('passes when useToast() is called and suggests otherwise', async () => {
     expect((await runTemplate(toastFeedbackPresentRule, '<div />', 'const toast = useToast()')).passed).toBe(true);
-    expect((await runTemplate(toastFeedbackPresentRule, '<div />')).passed).toBe(false);
+    expect((await runTemplate(toastFeedbackPresentRule, '<UForm @submit="save" />')).passed).toBe(false);
+  });
+
+  it('is n/a for read-only apps without forms or mutations', async () => {
+    expect((await runTemplate(toastFeedbackPresentRule, '<div />')).notApplicable).toBe(true);
   });
 });
 
 describe('INTERACTION_003 mobile navigation (suggestion)', () => {
+  it('accepts USidebar (slideover below lg) as mobile navigation', async () => {
+    expect((await runTemplate(mobileNavPresentRule, '<USidebar><UNavigationMenu :items="items" /></USidebar>')).passed).toBe(true);
+  });
+
   it('is n/a without nav', async () => {
     expect((await runTemplate(mobileNavPresentRule, '<div>Hello</div>')).notApplicable).toBe(true);
   });
@@ -64,6 +72,11 @@ describe('INTERACTION_004 breadcrumbs for nested pages (suggestion)', () => {
 });
 
 describe('INTERACTION_005 modal confirmation (suggestion)', () => {
+  it('ignores clearing local UI state (picked files, toasts)', async () => {
+    const tpl = '<UFileUpload v-model="f"><template #actions="{ removeFile }"><UButton @click="removeFile()" /></template></UFileUpload><UButton @click="removeToast" />';
+    expect((await runTemplate(modalConfirmationRule, tpl)).notApplicable).toBe(true);
+  });
+
   it('is n/a without destructive click handlers', async () => {
     expect((await runTemplate(modalConfirmationRule, '<UButton @click="saveItem()">Save</UButton>')).notApplicable).toBe(true);
   });

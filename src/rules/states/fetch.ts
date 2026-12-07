@@ -16,6 +16,8 @@ export interface FetchUsage {
   keys: Set<string> | null;
   /** Identifier the result is assigned to (when not destructured). */
   binding?: string;
+  /** Local name of the destructured `data` key (`{ data: files }` -> "files"). */
+  dataLocal?: string;
   hasRest: boolean;
 }
 
@@ -70,12 +72,16 @@ export function findFetchUsages(ctx: AuditContext): FetchUsage[] {
     let keys: Set<string> | null = null;
     let binding: string | undefined;
     let hasRest = false;
+    let dataLocal: string | undefined;
     if (parent.id.type === 'ObjectPattern') {
       keys = new Set();
       for (const p of parent.id.properties) {
         if (p.type === 'RestElement') hasRest = true;
         else if (p.key.type === 'Identifier') keys.add(p.key.name);
         else if (p.key.type === 'StringLiteral') keys.add(p.key.value);
+        if (p.type === 'ObjectProperty' && p.key.type === 'Identifier' && p.key.name === 'data') {
+          if (p.value.type === 'Identifier') dataLocal = p.value.name;
+        }
       }
     } else if (parent.id.type === 'Identifier') {
       binding = parent.id.name;
@@ -83,7 +89,7 @@ export function findFetchUsages(ctx: AuditContext): FetchUsage[] {
       continue;
     }
 
-    usages.push({ file: match.file, block: match.block, call, name: match.name, awaited, lazy, keys, binding, hasRest });
+    usages.push({ file: match.file, block: match.block, call, name: match.name, awaited, lazy, keys, binding, dataLocal, hasRest });
   }
 
   return usages;
@@ -99,4 +105,29 @@ export function readsKey(usage: FetchUsage, keys: string[]): boolean {
   // Returning / passing the whole object hands responsibility to the caller.
   const escapes = new RegExp(`return\\s+${usage.binding}\\b|\\(\\s*${usage.binding}\\s*[,)]`);
   return re.test(source) || escapes.test(source);
+}
+
+/** Regex source matching an identifier as a whole word (identifiers may contain `$`). */
+export function identPattern(name: string): string {
+  return `(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`;
+}
+
+/** Components that render their data only once the user opens them (the ⌘K search modals). */
+const ON_DEMAND = /<(?:Lazy)?(?:UContentSearch|UDashboardSearch|u-content-search|u-dashboard-search|lazy-u-content-search|lazy-u-dashboard-search)\b[^>]*>/g;
+
+/**
+ * Whether the fetched data is only handed to a search modal that stays closed
+ * until the user opens it: a skeleton in the page would be wrong there.
+ */
+export function onlyFeedsOnDemandUi(usage: FetchUsage): boolean {
+  const name = usage.dataLocal;
+  if (!name) return false;
+  const template = usage.file.template ?? '';
+  const tags = template.match(ON_DEMAND) ?? [];
+  const ref = new RegExp(identPattern(name));
+  if (!tags.some((t) => ref.test(t))) return false;
+  if (ref.test(template.replace(ON_DEMAND, ''))) return false;
+  // The declaration itself is the only script reference.
+  const script = usage.file.scripts.map((b) => b.content).join('\n');
+  return (script.match(new RegExp(identPattern(name), 'g'))?.length ?? 0) <= 1;
 }

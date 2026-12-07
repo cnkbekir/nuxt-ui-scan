@@ -1,11 +1,14 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
-import { classText, findElements, templateFiles } from '../../core/template.js';
+import { classText, findElements, getStaticProp, templateFiles } from '../../core/template.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
 const ID = 'A11Y_006';
 
 const REMOVES_OUTLINE = /(^|[\s'"`:])(outline-none|outline-0|outline-hidden)(?=$|[\s'"`])/;
+// Ancestor styles that draw the indicator for a descendant: focus-within:*, has-focus-visible:*,
+// has-[input:focus-visible]:* (Tailwind v4).
+const ANCESTOR_FOCUS = /(focus-within:|has-focus(-visible)?:|has-\[[^\]]*:focus(-visible|-within)?\]:)/;
 const RESTORES_FOCUS = /(focus-visible:|focus:ring|focus:outline-(?!none|0|hidden)|focus:border|focus:shadow|focus-within:|focus:bg-|focus:underline)/;
 
 export const focusVisiblePresentRule: Rule = {
@@ -24,8 +27,10 @@ export const focusVisiblePresentRule: Rule = {
       const offenders = findElements(file.templateAst, (el, ancestors) => {
         const cls = classText(el);
         if (!REMOVES_OUTLINE.test(cls) || RESTORES_FOCUS.test(cls)) return false;
-        // A wrapper with focus-within:* styles provides the indicator (common for search fields).
-        return !ancestors.some((a) => /focus-within:/.test(classText(a)));
+        // tabindex="-1" targets (skip-link destinations) only receive programmatic focus.
+        if (getStaticProp(el, 'tabindex') === '-1') return false;
+        // A wrapper that styles focus of its descendants provides the indicator (common for search fields).
+        return !ancestors.some((a) => ANCESTOR_FOCUS.test(classText(a)));
       });
       for (const { el } of offenders) {
         violations.push(

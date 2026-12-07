@@ -18,6 +18,7 @@ export const mobileNavPresentRule: Rule = {
     const mobile = findComponent(ctx.vueFiles, [
       'UHeader', // has a built-in mobile menu
       'UDashboardSidebar', // collapsible + mobile drawer
+      'USidebar', // becomes a slideover below lg
       'UDashboardNavbar',
       'UDrawer',
       'USlideover',

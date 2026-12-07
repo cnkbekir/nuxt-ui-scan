@@ -1,9 +1,23 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult } from '../../types/rule.js';
+import { findComponent } from '../../core/template.js';
 import { notApplicable, pass, projectViolation, result, rootComponentPath } from '../helpers.js';
 
 const ID = 'PRODUCTION_003';
 const RESPONSIVE = /(^|[\s"'`])(sm|md|lg|xl|2xl):|@media|@container|@screen|useBreakpoints|useMediaQuery/;
+
+const RESPONSIVE_COMPONENTS = [
+  'UHeader',
+  'UContainer',
+  'UPageHero',
+  'UPageSection',
+  'UPageGrid',
+  'UPageColumns',
+  'UPageCTA',
+  'UDashboardGroup',
+  'UDashboardSidebar',
+  'USidebar',
+];
 
 export const responsiveLayoutPresentRule: Rule = {
   id: ID,
@@ -15,6 +29,8 @@ export const responsiveLayoutPresentRule: Rule = {
   check: (ctx: AuditContext): RuleResult => {
     if (ctx.vueFiles.length === 0) return notApplicable(ID);
     if (ctx.vueFiles.some((f) => RESPONSIVE.test(f.content))) return pass(ID, 'medium');
+    // Nuxt UI layout components ship their own breakpoints (mobile menu, responsive grids and padding).
+    if (findComponent(ctx.vueFiles, RESPONSIVE_COMPONENTS)) return pass(ID, 'medium');
     return result(
       ID,
       [

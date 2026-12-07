@@ -4,6 +4,8 @@ import { notApplicable, pass, projectViolation, result, rootComponentPath } from
 
 const ID = 'INTERACTION_002';
 
+const MUTATION = /<UForm\b|<form\b|@submit\b|method:\s*['"`](POST|PUT|PATCH|DELETE)\b|\.(post|put|patch|delete)\s*\(/i;
+
 export const toastFeedbackPresentRule: Rule = {
   id: ID,
   name: 'Toast Feedback',
@@ -15,6 +17,8 @@ export const toastFeedbackPresentRule: Rule = {
     const sources = [...ctx.vueFiles, ...ctx.tsFiles];
     if (sources.length === 0) return notApplicable(ID);
     if (sources.some((f) => f.scripts.some((b) => /\buseToast\s*\(/.test(b.content)))) return pass(ID);
+    // Read-only sites (landing pages, changelogs) have no action to confirm.
+    if (!sources.some((f) => MUTATION.test(f.content))) return notApplicable(ID);
     return result(
       ID,
       [

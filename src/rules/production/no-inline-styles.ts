@@ -5,12 +5,36 @@ import { elementViolation, notApplicable, result } from '../helpers.js';
 
 const ID = 'PRODUCTION_005';
 
-function isOnlyCssCustomProperties(style: string): boolean {
+// Words allowed around theme tokens in a gradient/color-mix value; anything else (red, #fff, 24px) is a hard-coded value.
+const TOKEN_SAFE_WORDS = new Set([
+  'radial-gradient', 'linear-gradient', 'conic-gradient', 'repeating-linear-gradient', 'repeating-radial-gradient',
+  'color-mix', 'in', 'oklch', 'oklab', 'srgb', 'hsl', 'ellipse', 'circle', 'at', 'center', 'top', 'bottom', 'left', 'right',
+  'to', 'transparent', 'currentcolor', 'closest-side', 'farthest-side', 'closest-corner', 'farthest-corner',
+]);
+
+function onlyThemeTokens(value: string): boolean {
+  const rest = value.replace(/var\([^)]*\)/g, ' ').toLowerCase();
+  const words = rest.split(/[\s,()/]+/).filter(Boolean);
+  return words.every((w) => TOKEN_SAFE_WORDS.has(w) || /^-?[\d.]+(%|deg|turn)?$/.test(w));
+}
+
+/**
+ * Custom properties (--x: …) and declarations whose colors all come from theme tokens
+ * (e.g. a radial-gradient over var(--ui-primary)) keep dark mode and theming intact.
+ */
+function isThemeSafe(style: string): boolean {
   const declarations = style
-    .split(';')
+    .split(/;(?![^(]*\))/)
     .map((d) => d.trim())
     .filter(Boolean);
-  return declarations.length > 0 && declarations.every((d) => d.startsWith('--'));
+  return (
+    declarations.length > 0 &&
+    declarations.every((d) => {
+      if (d.startsWith('--')) return true;
+      const [, value = ''] = d.split(/:(.*)/s);
+      return /var\(--/.test(value) && onlyThemeTokens(value);
+    })
+  );
 }
 
 export const noInlineStylesRule: Rule = {
@@ -28,7 +52,7 @@ export const noInlineStylesRule: Rule = {
     for (const file of files) {
       for (const { el } of findElements(file.templateAst, (e) => getProp(e, 'style')?.kind === 'static')) {
         const style = getProp(el, 'style')!.value ?? '';
-        if (isOnlyCssCustomProperties(style)) continue;
+        if (isThemeSafe(style)) continue;
         violations.push(elementViolation(file, el, 'Replace the inline style with Tailwind classes (or the component ui prop).', `style="${style}"`));
       }
     }

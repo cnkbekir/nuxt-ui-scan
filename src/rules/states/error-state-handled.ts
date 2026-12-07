@@ -1,10 +1,11 @@
 import type { Node } from '@babel/types';
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
-import { getScriptAst, walkAst } from '../../core/script.js';
-import { findComponent } from '../../core/template.js';
+import { calleeName, getScriptAst, walkAst } from '../../core/script.js';
+import { findComponent, findElements, getDirective, getStaticProp, isTag } from '../../core/template.js';
 import { nodeViolation, notApplicable, result } from '../helpers.js';
-import { findFetchUsages, hasOption, readsKey } from './fetch.js';
+import type { FetchUsage } from './fetch.js';
+import { findFetchUsages, hasOption, identPattern, readsKey } from './fetch.js';
 
 const ID = 'STATES_002';
 
@@ -43,6 +44,74 @@ function hasGlobalQueryErrorHandler(ctx: AuditContext): boolean {
   return false;
 }
 
+/** Nuxt Content reads its bundled database; a missing page is handled with createError(404). */
+const LOCAL_CONTENT = /^queryCollection/;
+/** Synchronous getters that would otherwise look like `get…` I/O (Date, DOM, Web Storage). */
+const SYNC_GETTER = /\.get(Time|Date|Day|FullYear|Month|Hours|Minutes|Seconds|Milliseconds|TimezoneOffset|UTC\w*|Attribute|Item|ComputedStyle|BoundingClientRect)$/;
+/** Callee names that suggest network or storage I/O inside a useAsyncData handler. */
+const IO_CALL = /fetch|query|request|api|axios|supabase|firebase|firestore|client|\bdb\b|sql|load|graphql|gql|rpc|invoke|send|post|http|^get[A-Z_]|\.get[A-Z_]|^list[A-Z]|\.list[A-Z]|^find[A-Z]|\.find[A-Z]/i;
+
+const SYNC_METHODS = /\.(map|filter|reduce|slice|concat|sort|flat|flatMap|find|some|every|toSorted|toReversed|join|split|trim)$|^(Array\.from|Object\.(keys|values|entries|fromEntries)|structuredClone|JSON\.parse)$/;
+
+/** A handler that returns a call (`() => repo.all()`) may be returning a promise. */
+function returnsCall(fn: Node): boolean {
+  const returned: Node[] = [];
+  if ((fn as any).body.type !== 'BlockStatement') returned.push((fn as any).body);
+  else {
+    walkAst((fn as any).body, (n, ancestors) => {
+      if (ancestors.some((a) => /Function/.test(a.type))) return;
+      if (n.type === 'ReturnStatement' && n.argument) returned.push(n.argument);
+    });
+  }
+  return returned.some((r) => r.type === 'CallExpression' && !SYNC_METHODS.test(calleeName(r) ?? '.?'));
+}
+
+/**
+ * Whether the async-data handler only computes in memory (sample data, formatting):
+ * no await, no I/O-looking call, no Nuxt Content query. Such a handler cannot fail like a request.
+ */
+function handlerKind(u: FetchUsage): 'content' | 'memory' | 'io' {
+  if (!/AsyncData$/.test(u.name)) return 'io';
+  const fn = u.call.arguments.find((a) => a.type === 'ArrowFunctionExpression' || a.type === 'FunctionExpression');
+  if (!fn) return 'io';
+  let content = false;
+  let io = false;
+  walkAst(fn as Node, (n) => {
+    if (n.type === 'AwaitExpression') io = true;
+    if (n.type === 'CallExpression') {
+      const name = calleeName(n) ?? '';
+      if (LOCAL_CONTENT.test(name.split('.')[0])) content = true;
+      else if (IO_CALL.test(name) && !SYNC_GETTER.test(name)) io = true;
+    }
+  });
+  if (content && !io) return 'content'; // queryCollection(…).first() returns the query chain
+  if (!io && returnsCall(fn as Node)) io = true;
+  return io ? 'io' : 'memory';
+}
+
+/** `if (!page.value) throw createError(…)` / showError: the error page takes over. */
+function escalatesToErrorPage(u: FetchUsage): boolean {
+  if (!u.dataLocal) return false;
+  const script = u.file.scripts.map((b) => b.content).join('\n');
+  const guard = new RegExp(`if\\s*\\(\\s*!\\s*${identPattern(u.dataLocal)}\\.value[^)]*\\)\\s*\\{?\\s*(throw\\s+createError|showError)\\s*\\(`);
+  return guard.test(script);
+}
+
+/** The template shows <UError> / <UAlert color="error"> in a branch guarded by the data (`v-if="data"` … `v-else`). */
+function rendersErrorBranch(u: FetchUsage): boolean {
+  if (!u.dataLocal || !u.file.templateAst) return false;
+  const ref = new RegExp(identPattern(u.dataLocal));
+  const guarded = findElements(u.file.templateAst, (e) => ref.test(getDirective(e, 'if')?.exp ? (getDirective(e, 'if')!.exp as any).content : ''));
+  if (guarded.length === 0) return false;
+  return (
+    findElements(u.file.templateAst, (e) => isTag(e, 'UError') || (isTag(e, 'UAlert') && getStaticProp(e, 'color') === 'error')).length > 0
+  );
+}
+
+function isErrorPage(u: FetchUsage): boolean {
+  return /(^|\/)error\.vue$/.test(u.file.relativePath);
+}
+
 export const errorStateHandledRule: Rule = {
   id: ID,
   name: 'Fetch Errors Are Handled',
@@ -60,6 +129,8 @@ export const errorStateHandledRule: Rule = {
       if (u.name === 'useQuery' && (globalQueryErrorHandler || hasOption(u.call, 'onError'))) continue;
       if (readsKey(u, ['error', 'isError'])) continue;
       if (u.file.templateAst && findComponent([u.file], ['NuxtErrorBoundary'])) continue;
+      if (isErrorPage(u) || escalatesToErrorPage(u) || rendersErrorBranch(u)) continue;
+      if (handlerKind(u) !== 'io') continue;
       violations.push(
         nodeViolation(
           u.file,
