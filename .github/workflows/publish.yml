@@ -71,8 +71,12 @@ jobs:
       - name: Wait for the npm version to be visible
         run: |
           VERSION=$(node -p 'require("./package.json").version')
-          for i in $(seq 1 30); do
-            [ "$(npm view "nuxt-ui-scan@$VERSION" mcpName 2>/dev/null)" = "io.github.cnkbekir/nuxt-ui-scan" ] && exit 0
+          # The npm CDN can serve a stale packument for several minutes after publish:
+          # bypass npm's cache and ask for the exact version document.
+          for i in $(seq 1 60); do
+            got=$(curl -fsS -H 'Cache-Control: no-cache' "https://registry.npmjs.org/nuxt-ui-scan/$VERSION?t=$i" 2>/dev/null | jq -r '.mcpName // empty' || true)
+            echo "attempt $i: mcpName='$got'"
+            [ "$got" = "io.github.cnkbekir/nuxt-ui-scan" ] && exit 0
             sleep 10
           done
           echo "nuxt-ui-scan@$VERSION not visible on npm yet" && exit 1
