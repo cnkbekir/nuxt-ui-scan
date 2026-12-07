@@ -130,7 +130,9 @@ cli
     }
     if (options.annotations) {
       const annotations = reportGitHubAnnotations(summary, rules, { baseDir: process.cwd() });
-      if (annotations) console.log(annotations);
+      // Start on a fresh line: the spinner leaves a cursor escape code behind, and GitHub only
+      // reads workflow commands at the start of a line.
+      if (annotations) process.stdout.write(`\n${annotations}\n`);
     }
 
     if (options.json) {

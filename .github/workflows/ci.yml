@@ -36,3 +36,46 @@ jobs:
 
       - name: Run unit tests
         run: pnpm test
+
+  # Runs the GitHub Action from this checkout, with the CLI built from this commit, on the docs site (a Nuxt UI app).
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+      - id: scan
+        uses: ./
+        with:
+          directory: docs
+          version: ${{ github.workspace }}
+          sarif-file: nuxt-ui-scan.sarif
+
+      - name: Check action outputs
+        env:
+          SCORE: ${{ steps.scan.outputs.score }}
+          GRADE: ${{ steps.scan.outputs.grade }}
+        run: |
+          echo "score=$SCORE grade=$GRADE"
+          [[ "$SCORE" =~ ^[0-9]+$ && "$GRADE" =~ ^[A-F]$ ]]
+          node -e 'const l = JSON.parse(require("fs").readFileSync("nuxt-ui-scan.sarif", "utf8")); if (l.version !== "2.1.0") process.exit(1)'
+
+      - name: Annotations start at the beginning of a line
+        run: |
+          out=$(node bin/nuxt-ui-scan.js docs --annotations)
+          total=$(grep -o '::\(notice\|warning\) ' <<< "$out" | wc -l)
+          at_start=$(grep -c '^::\(notice\|warning\) ' <<< "$out" || true)
+          echo "annotations: $at_start/$total at line start"
+          [[ "$total" -gt 0 && "$total" -eq "$at_start" ]]

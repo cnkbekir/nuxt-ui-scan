@@ -39,7 +39,7 @@ inputs:
     required: false
     default: 'false'
   version:
-    description: 'nuxt-ui-scan version from npm'
+    description: 'nuxt-ui-scan version from npm, or a local package path starting with ./ or / (used by this repo''s CI)'
     required: false
     default: 'latest'
 
@@ -78,14 +78,16 @@ runs:
 
         # Keep going on a failing score so the report is still uploaded; the last step fails the job.
         set +e
-        npx --yes "nuxt-ui-scan@$INPUT_VERSION" "${args[@]}"
+        if [[ "$INPUT_VERSION" == ./* || "$INPUT_VERSION" == /* ]]; then pkg="$INPUT_VERSION"; else pkg="nuxt-ui-scan@$INPUT_VERSION"; fi
+        npx --yes "$pkg" "${args[@]}"
         code=$?
         set -e
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"
 
         if [[ -f "$INPUT_SARIF_FILE" ]]; then
+          # Not require(): Node would load a .sarif file as JavaScript.
           node -e '
-            const run = require(require("path").resolve(process.argv[1])).runs[0];
+            const run = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).runs[0];
             console.log(`score=${run.properties.score}`);
             console.log(`grade=${run.properties.grade}`);
           ' "$INPUT_SARIF_FILE" >> "$GITHUB_OUTPUT"
