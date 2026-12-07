@@ -1,6 +1,6 @@
 {
   "name": "nuxt-ui-scan",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "UI/UX audit CLI for Nuxt UI & Vue: scores your app 0-100, finds accessibility, form and state issues, and generates AI fix prompts",
   "type": "module",
   "license": "MIT",
