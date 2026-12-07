@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
-import { findElements, templateFiles } from '../../core/template.js';
+import { directiveExp, findElements, getDirective, getProp, hasProp, templateFiles } from '../../core/template.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
 const ID = 'PRODUCTION_004';
@@ -19,7 +19,16 @@ export const nuxtImageUsedRule: Rule = {
     const hasNuxtImage = Boolean(ctx.packageJson?.dependencies?.['@nuxt/image'] || ctx.packageJson?.devDependencies?.['@nuxt/image']);
 
     for (const file of templateFiles(ctx.vueFiles)) {
-      for (const { el } of findElements(file.templateAst, (e) => e.tag === 'img')) {
+      // $img = useImage() builds srcsets by hand (e.g. art direction in <picture>): already optimized.
+      if (file.scripts.some((b) => /\buseImage\s*\(/.test(b.content))) continue;
+      const imgs = findElements(file.templateAst, (e, ancestors) => {
+        if (e.tag !== 'img') return false;
+        if (hasProp(e, 'srcset') || ancestors.some((a) => a.tag === 'picture')) return false;
+        // Third-party favicons cannot go through the IPX optimizer.
+        const src = getProp(e, 'src')?.value ?? directiveExp(getDirective(e, 'bind', 'src')) ?? '';
+        return !/favicon/i.test(src);
+      });
+      for (const { el } of imgs) {
         violations.push(
           elementViolation(
             file,

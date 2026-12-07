@@ -67,6 +67,13 @@ describe('A11Y_002 image alt', () => {
 });
 
 describe('A11Y_003 form control labels', () => {
+  it('accepts a <label :for> bound to the same expression as the control :id (useId)', async () => {
+    const tpl = '<label :for="id" class="sr-only">Qty</label><UInputNumber :id="id" v-model="qty" />';
+    expect((await runTemplate(formFieldLabelingRule, tpl)).passed).toBe(true);
+    const other = '<label :for="otherId">Qty</label><UInputNumber :id="id" v-model="qty" />';
+    expect((await runTemplate(formFieldLabelingRule, other)).passed).toBe(false);
+  });
+
   it('flags an unlabeled USelect', async () => {
     expect((await runTemplate(formFieldLabelingRule, '<USelect v-model="x" :items="items" />')).passed).toBe(false);
   });
@@ -110,6 +117,11 @@ describe('A11Y_004 heading hierarchy', () => {
 });
 
 describe('A11Y_005 skip link (suggestion)', () => {
+  it('accepts <UButton to="#main"> with a label as the skip link', async () => {
+    const tpl = '<UButton to="#main" :label="$t(\'header.skipToContent\')" class="not-focus:sr-only" />';
+    expect((await runTemplate(skipLinkPresentRule, tpl)).passed).toBe(true);
+  });
+
   it('passes with a sr-only skip link', async () => {
     expect((await runTemplate(skipLinkPresentRule, '<a href="#main" class="sr-only focus:not-sr-only">Skip</a>')).passed).toBe(true);
   });
@@ -119,6 +131,14 @@ describe('A11Y_005 skip link (suggestion)', () => {
 });
 
 describe('A11Y_006 focus indicator not removed', () => {
+  it.each([
+    '<UCard class="has-focus-visible:ring-2"><NuxtLink to="/o" class="outline-none">Order</NuxtLink></UCard>',
+    '<div class="has-[input:focus-visible]:outline-3"><input class="focus:outline-none" readonly></div>',
+    '<UMain id="main" tabindex="-1" class="outline-none" />',
+  ])('passes when focus is drawn elsewhere or never reachable by Tab: %s', async (tpl) => {
+    expect((await runTemplate(focusVisiblePresentRule, tpl)).passed).toBe(true);
+  });
+
   it('flags outline-none without replacement', async () => {
     expect((await runTemplate(focusVisiblePresentRule, '<button class="outline-none">x</button>')).passed).toBe(false);
     expect((await runTemplate(focusVisiblePresentRule, '<input class="focus:outline-none" aria-label="x">')).passed).toBe(false);
@@ -135,6 +155,23 @@ describe('A11Y_006 focus indicator not removed', () => {
 });
 
 describe('A11Y_007 clickable non-interactive elements', () => {
+  it.each([
+    '<span class="contents" @click="open = true"><slot /></span>',
+    '<article @click="open"><NuxtLink :to="url">Product</NuxtLink></article>',
+  ])('passes wrappers whose click comes from a real control inside: %s', async (tpl) => {
+    expect((await runTemplate(keyboardNavAvailableRule, tpl)).passed).toBe(true);
+  });
+
+  it('flags a clickable card whose inner button has its own click', async () => {
+    const tpl = '<div @click="openCard"><span>Card</span><UButton label="Delete" @click.stop="remove" /></div>';
+    expect((await runTemplate(keyboardNavAvailableRule, tpl)).passed).toBe(false);
+  });
+
+  it('still flags a clickable row with only text inside', async () => {
+    const tpl = '<div @click="select(mail)"><span>{{ mail.subject }}</span><UChip /></div>';
+    expect((await runTemplate(keyboardNavAvailableRule, tpl)).passed).toBe(false);
+  });
+
   it('flags div with @click only', async () => {
     expect((await runTemplate(keyboardNavAvailableRule, '<div @click="open">Item</div>')).passed).toBe(false);
   });

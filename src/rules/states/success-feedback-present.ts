@@ -5,7 +5,9 @@ import { scriptSource } from '../../core/script.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
 const ID = 'STATES_005';
-const FEEDBACK = /\buseToast\b|toast\.add|navigateTo\s*\(|router\.(push|replace)\s*\(|\$emit\s*\(|\bemit\s*\(|success/i;
+// Redirecting auth flows (login(), signIn(), window.location = …) leave the page, so they count as feedback.
+const FEEDBACK =
+  /\buseToast\b|toast\.add|navigateTo\s*\(|router\.(push|replace)\s*\(|\$emit\s*\(|\bemit\s*\(|success|\b(login|signIn|signUp|logout|signOut)\s*\(|window\.location|location\.(href|assign|replace)|reloadNuxtApp\s*\(/i;
 
 export const successFeedbackPresentRule: Rule = {
   id: ID,

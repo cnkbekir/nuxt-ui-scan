@@ -48,6 +48,10 @@ describe('PRODUCTION_002 no hardcoded API URLs', () => {
 });
 
 describe('PRODUCTION_003 responsive layout (suggestion)', () => {
+  it('passes when Nuxt UI layout components provide the breakpoints', async () => {
+    expect((await runTemplate(responsiveLayoutPresentRule, '<UHeader /><UPageHero title="Hi" />')).passed).toBe(true);
+  });
+
   it('passes with responsive classes/media queries and suggests otherwise', async () => {
     expect((await runTemplate(responsiveLayoutPresentRule, '<div class="grid md:grid-cols-2" />')).passed).toBe(true);
     expect((await runTemplate(responsiveLayoutPresentRule, '<div class="flex" />')).passed).toBe(false);
@@ -55,6 +59,15 @@ describe('PRODUCTION_003 responsive layout (suggestion)', () => {
 });
 
 describe('PRODUCTION_004 NuxtImg suggestion (nuxt only)', () => {
+  it.each([
+    ['<picture><source :srcset="a.srcset"><img :src="b.src" alt=""></picture>', ''],
+    ['<img :src="img.src" :srcset="img.srcset" alt="">', ''],
+    ['<img :src="landscape" alt="">', 'const $img = useImage()'],
+    ['<img :src="getFaviconUrl(source.url)" alt="">', ''],
+  ])('skips images that are already optimized or cannot be: %s', async (tpl, script) => {
+    expect((await run(nuxtImageUsedRule, { 'app.vue': sfc(tpl, script) }, 'nuxt')).notApplicable).toBe(true);
+  });
+
   it('is n/a on vue-spa or when no raw img exists', async () => {
     expect((await run(nuxtImageUsedRule, { 'app.vue': sfc('<img src="/a.png" alt="a">') }, 'vue-spa')).notApplicable).toBe(true);
     expect((await run(nuxtImageUsedRule, { 'app.vue': sfc('<NuxtImg src="/a.png" alt="a" />') }, 'nuxt')).notApplicable).toBe(true);
@@ -68,6 +81,14 @@ describe('PRODUCTION_004 NuxtImg suggestion (nuxt only)', () => {
 });
 
 describe('PRODUCTION_005 no static inline styles', () => {
+  it('allows styles whose colors come from theme tokens, but not raw colors', async () => {
+    const token = '<div style="background: radial-gradient(ellipse at center, color-mix(in oklch, var(--ui-primary) 6%, transparent) 0%, transparent 70%);" />';
+    expect((await runTemplate(noInlineStylesRule, token)).passed).toBe(true);
+    expect((await runTemplate(noInlineStylesRule, '<div style="background: linear-gradient(var(--ui-primary), #ff0000)" />')).passed).toBe(false);
+    expect((await runTemplate(noInlineStylesRule, '<div style="background: linear-gradient(var(--ui-primary), red)" />')).passed).toBe(false);
+    expect((await runTemplate(noInlineStylesRule, '<div style="padding: 24px var(--gap)" />')).passed).toBe(false);
+  });
+
   it('flags static style and allows dynamic :style and CSS custom properties', async () => {
     expect((await runTemplate(noInlineStylesRule, '<div style="color: red" />')).passed).toBe(false);
     expect((await runTemplate(noInlineStylesRule, '<div :style="{ color }" />')).passed).toBe(true);

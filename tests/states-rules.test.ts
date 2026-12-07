@@ -7,6 +7,14 @@ import { successFeedbackPresentRule } from '../src/rules/states/success-feedback
 import { run, runTemplate, sfc } from './helpers.js';
 
 describe('STATES_001 loading state for non-blocking fetches', () => {
+  it('ignores lazy data that only feeds the closed ⌘K search modal', async () => {
+    const script = "const { data: files } = useLazyAsyncData('search', () => queryCollectionSearchSections('docs'), { server: false })";
+    const r = await runTemplate(skeletonOnFetchRule, '<ClientOnly><LazyUContentSearch :files="files" /></ClientOnly>', script);
+    expect(r.passed).toBe(true);
+    const shown = await runTemplate(skeletonOnFetchRule, '<LazyUContentSearch :files="files" /><p v-for="f in files">{{ f.title }}</p>', script);
+    expect(shown.passed).toBe(false);
+  });
+
   it('is n/a for awaited non-lazy fetches', async () => {
     expect((await runTemplate(skeletonOnFetchRule, '<div />', 'const { data } = await useFetch("/api/users")')).notApplicable).toBe(true);
   });
@@ -25,6 +33,27 @@ describe('STATES_001 loading state for non-blocking fetches', () => {
 });
 
 describe('STATES_002 fetch errors handled', () => {
+  it.each([
+    ['<p>{{ page?.title }}</p>', "const { data: page } = await useAsyncData('p', () => queryCollection('docs').path('/').first())"],
+    ['<p>{{ page }}</p>', "const { data: page } = await useFetch('/api/p')\nif (!page.value) {\n  throw createError({ statusCode: 404 })\n}"],
+    ['<p>{{ data }}</p>', "const { data } = await useAsyncData('chart', async () => dates.map(() => randomInt(1, 9)))"],
+    ['<div v-if="data?.id">{{ data.id }}</div><UError v-else :error="{ statusCode: 404 }" />', "const { data } = await useFetch('/api/chat')"],
+  ])('treats handled or non-failing fetches as fine: %s', async (tpl, script) => {
+    expect((await runTemplate(errorStateHandledRule, tpl, script)).passed).toBe(true);
+  });
+
+  it.each([
+    "const { data } = await useAsyncData('u', () => api.getUsers())",
+    "const { data } = await useAsyncData('u', () => UserRepo.all())",
+  ])('still flags useAsyncData that may do I/O without reading error: %s', async (script) => {
+    expect((await runTemplate(errorStateHandledRule, '<p>{{ data }}</p>', script)).passed).toBe(false);
+  });
+
+  it('handles identifiers containing $ in the 404 guard', async () => {
+    const script = "const { data: $page } = await useFetch('/api/p')\nif (!$page.value) throw createError({ statusCode: 404 })";
+    expect((await runTemplate(errorStateHandledRule, '<p>{{ $page }}</p>', script)).passed).toBe(true);
+  });
+
   it('is n/a without fetches', async () => {
     expect((await runTemplate(errorStateHandledRule, '<div />')).notApplicable).toBe(true);
   });
@@ -58,6 +87,25 @@ describe('STATES_002 fetch errors handled', () => {
 });
 
 describe('STATES_003 empty state for lists (suggestion)', () => {
+  it.each([
+    ['<div v-for="m in months">{{ m }}</div>', 'const months = Array.from({ length: 12 }, (_, i) => i)'],
+    ['<span v-for="i in totalDots" />', 'const totalDots = size * size'],
+    ['<div v-for="s in SKEL"><USkeleton v-for="i in s.rows" /></div>', 'const SKEL = loading ? ROWS : []'],
+    ['<div v-for="s in sections"><p v-for="f in s.fields">{{ f }}</p></div>', 'const sections = [{ fields: [] }]'],
+    ['<li v-for="o in orders">{{ o.id }}</li>', 'const props = defineProps<{ orders: Order[] }>()'],
+    ['<p v-for="e in errors" role="alert">{{ e }}</p>', 'const errors = ref<string[]>([])'],
+    ['<div aria-hidden="true"><span v-for="s in stars" /></div>', 'const stars = ref(makeStars())'],
+  ])('skips fixed, nested, prop-fed and decorative lists: %s', async (tpl, script) => {
+    expect((await runTemplate(emptyStatePresentRule, tpl, script)).passed).toBe(true);
+  });
+
+  it.each([
+    'const items = computed(() => data.value ? data.value.results : [])',
+    'const items = computed(() => Object.values(records.value))',
+  ])('still suggests an empty state for derived data lists: %s', async (script) => {
+    expect((await runTemplate(emptyStatePresentRule, '<li v-for="item in items">{{ item }}</li>', script)).passed).toBe(false);
+  });
+
   it('is n/a for static arrays or literal ranges', async () => {
     expect((await runTemplate(emptyStatePresentRule, '<li v-for="n in 5" :key="n">{{ n }}</li>')).notApplicable).toBe(true);
     expect((await runTemplate(emptyStatePresentRule, '<li v-for="item in items" :key="item">{{ item }}</li>', 'const items = ["a", "b"]')).notApplicable).toBe(true);
@@ -75,8 +123,17 @@ describe('STATES_004 async buttons show pending state', () => {
   });
 
   it('flags async @click button and UForm async @submit button without pending indicator', async () => {
-    expect((await runTemplate(pendingUiFeedbackRule, '<UButton @click="save">Save</UButton>', 'async function save() {}')).passed).toBe(false);
-    expect((await runTemplate(pendingUiFeedbackRule, '<UForm @submit="save"><UButton type="submit">Save</UButton></UForm>', 'const save = async () => {}')).passed).toBe(false);
+    expect((await runTemplate(pendingUiFeedbackRule, '<UButton @click="save">Save</UButton>', 'async function save() { await api() }')).passed).toBe(false);
+    expect((await runTemplate(pendingUiFeedbackRule, '<UForm @submit="save"><UButton type="submit">Save</UButton></UForm>', 'const save = async () => { await api() }')).passed).toBe(false);
+  });
+
+  it('ignores async handlers that never await (they resolve in the same tick)', async () => {
+    const r = await runTemplate(
+      pendingUiFeedbackRule,
+      '<UForm @submit="onSubmit"><UButton type="submit">Save</UButton></UForm>',
+      'async function onSubmit() { toast.add({ title: "ok" }); [1].map((x) => { return x }) }'
+    );
+    expect(r.notApplicable).toBe(true);
   });
 
   it.each([
@@ -91,6 +148,11 @@ describe('STATES_004 async buttons show pending state', () => {
 });
 
 describe('STATES_005 success feedback after submit (suggestion)', () => {
+  it('treats redirecting auth calls as feedback', async () => {
+    const r = await runTemplate(successFeedbackPresentRule, '<UForm @submit="onSubmit" />', 'async function onSubmit() { await login({ returnTo: "/" }) }');
+    expect(r.passed).toBe(true);
+  });
+
   it('is n/a without UForm @submit', async () => {
     expect((await runTemplate(successFeedbackPresentRule, '<UForm />')).notApplicable).toBe(true);
   });

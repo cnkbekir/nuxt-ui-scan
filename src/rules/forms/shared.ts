@@ -2,6 +2,7 @@ import type { ElementNode } from '../../core/template.js';
 import {
   classText,
   findElements,
+  getProp,
   getStaticProp,
   hasProp,
   hasSlot,
@@ -37,11 +38,18 @@ export function isFormControl(el: ElementNode): boolean {
   return true;
 }
 
-/** Collects static ids referenced by `<label for="…">` in a template. */
+/** Key for an id/for prop: static values and bound expressions (`:for="id"` from useId()) match separately. */
+function idKey(el: ElementNode, name: string): string | undefined {
+  const p = getProp(el, name);
+  if (!p?.value) return undefined;
+  return p.kind === 'static' ? `static:${p.value}` : `bound:${p.value.replace(/\s+/g, '')}`;
+}
+
+/** Collects ids referenced by `<label for="…">` / `<label :for="…">` in a template. */
 export function labelTargets(root: RootNode): Set<string> {
   const ids = new Set<string>();
   for (const { el } of findElements(root, (e) => e.tag === 'label')) {
-    const target = getStaticProp(el, 'for');
+    const target = idKey(el, 'for');
     if (target) ids.add(target);
   }
   return ids;
@@ -69,7 +77,7 @@ export function hasAccessibleLabel(el: ElementNode, ancestors: ElementNode[], la
     return true;
   }
   if (ancestors.some((a) => a.tag === 'label')) return true;
-  const id = getStaticProp(el, 'id');
+  const id = idKey(el, 'id');
   if (id && labelIds.has(id)) return true;
   const field = nearestFormField(ancestors);
   return Boolean(field && formFieldHasLabel(field));

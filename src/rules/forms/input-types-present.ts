@@ -48,6 +48,8 @@ export function detectInputTypeHint(el: ElementNode, ancestors: ElementNode[]): 
   const text = hintText(el, ancestors);
   if (SEARCH.test(text) || /search/.test(getStaticProp(el, 'icon') ?? '')) return undefined; // filter boxes are free text
   const hint = HINTS.find((h) => h.pattern.test(text))?.type;
+  // inputmode="email" etc. already gives the keyboard; type="text" may be kept on purpose (custom validation).
+  if (hint && hint !== 'password' && getStaticProp(el, 'inputmode') === hint) return undefined;
   if (hint === 'url') {
     const placeholder = getStaticProp(el, 'placeholder') ?? '';
     if (/^[a-z][a-z0-9+.-]*:/i.test(placeholder) && !/^https?:\/\//i.test(placeholder)) {

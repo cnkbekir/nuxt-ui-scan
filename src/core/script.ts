@@ -101,24 +101,51 @@ export function nodeSource(block: ScriptBlock, node: Node, max = 160): string {
   return src.length > max ? `${src.slice(0, max - 1)}…` : src;
 }
 
-/** Names of all `async` functions (declarations, arrow/function expressions assigned to variables, object methods). */
-export function asyncFunctionNames(file: ParsedFile): Set<string> {
+/**
+ * Whether an async function actually waits on something: an `await`, a returned value,
+ * or an expression body. `async function f() { toast.add(…) }` resolves in the same tick.
+ */
+function doesAsyncWork(fn: Node): boolean {
+  if (fn.type === 'ArrowFunctionExpression' && fn.body.type !== 'BlockStatement') return true;
+  let found = false;
+  walkAst((fn as any).body, (node, ancestors) => {
+    if (found) return;
+    // A `return` inside a nested callback says nothing about the outer function.
+    if (ancestors.some((a) => /Function(Declaration|Expression)$|^ObjectMethod$|^ClassMethod$/.test(a.type))) return;
+    if (node.type === 'AwaitExpression' || (node.type === 'ForOfStatement' && node.await)) found = true;
+    if (node.type === 'ReturnStatement' && node.argument) found = true;
+  });
+  return found;
+}
+
+/**
+ * Names of all `async` functions (declarations, arrow/function expressions assigned to variables, object methods).
+ * With `awaitingOnly`, async functions whose body never awaits or returns anything are left out.
+ */
+export function asyncFunctionNames(file: ParsedFile, { awaitingOnly = false } = {}): Set<string> {
   const names = new Set<string>();
+  const keep = (fn: Node) => !awaitingOnly || doesAsyncWork(fn);
   for (const block of file.scripts) {
     const ast = getScriptAst(block);
     if (!ast) continue;
     walkAst(ast, (node) => {
-      if (node.type === 'FunctionDeclaration' && node.async && node.id) names.add(node.id.name);
+      if (node.type === 'FunctionDeclaration' && node.async && node.id && keep(node)) names.add(node.id.name);
       if (
         node.type === 'VariableDeclarator' &&
         node.id.type === 'Identifier' &&
         node.init &&
         (node.init.type === 'ArrowFunctionExpression' || node.init.type === 'FunctionExpression') &&
-        node.init.async
+        node.init.async &&
+        keep(node.init)
       ) {
         names.add(node.id.name);
       }
-      if ((node.type === 'ObjectMethod' || node.type === 'ClassMethod') && node.async && node.key.type === 'Identifier') {
+      if (
+        (node.type === 'ObjectMethod' || node.type === 'ClassMethod') &&
+        node.async &&
+        node.key.type === 'Identifier' &&
+        keep(node)
+      ) {
         names.add(node.key.name);
       }
     });
