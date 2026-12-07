@@ -71,3 +71,11 @@ jobs:
           echo "score=$SCORE grade=$GRADE"
           [[ "$SCORE" =~ ^[0-9]+$ && "$GRADE" =~ ^[A-F]$ ]]
           node -e 'const l = JSON.parse(require("fs").readFileSync("nuxt-ui-scan.sarif", "utf8")); if (l.version !== "2.1.0") process.exit(1)'
+
+      - name: Annotations start at the beginning of a line
+        run: |
+          out=$(node bin/nuxt-ui-scan.js docs --annotations)
+          total=$(grep -o '::\(notice\|warning\) ' <<< "$out" | wc -l)
+          at_start=$(grep -c '^::\(notice\|warning\) ' <<< "$out" || true)
+          echo "annotations: $at_start/$total at line start"
+          [[ "$total" -gt 0 && "$total" -eq "$at_start" ]]
