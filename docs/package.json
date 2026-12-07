@@ -1,0 +1,19 @@
+{
+  "name": "nuxt-ui-scan-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "export-rules": "node scripts/export-rules.mjs",
+    "dev": "pnpm export-rules && nuxt dev",
+    "generate": "pnpm export-rules && nuxt generate",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare"
+  },
+  "dependencies": {
+    "@iconify-json/lucide": "^1.2.165",
+    "@iconify-json/simple-icons": "^1.2.106",
+    "@nuxt/ui": "^4.13.1",
+    "nuxt": "^4.7.1",
+    "tailwindcss": "^4.1.0"
+  }
+}

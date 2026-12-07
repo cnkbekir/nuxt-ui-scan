@@ -1,7 +1,7 @@
 {
   "name": "nuxt-ui-scan",
   "version": "0.5.0",
-  "description": "Deterministic UI/UX audit CLI for Nuxt UI & Vue projects",
+  "description": "UI/UX audit CLI for Nuxt UI & Vue: scores your app 0-100, finds accessibility, form and state issues, and generates AI fix prompts",
   "type": "module",
   "license": "MIT",
   "author": "Bekir Çankaya <cnkbekir@gmail.com>",
@@ -23,7 +23,16 @@
     "linter",
     "static-analysis",
     "vue",
-    "accessibility"
+    "accessibility",
+    "nuxt4",
+    "nuxt-ui-v4",
+    "vue3",
+    "a11y",
+    "ux",
+    "ui-audit",
+    "code-quality",
+    "developer-tools",
+    "ai-agents"
   ],
   "bin": {
     "nuxt-ui-scan": "bin/nuxt-ui-scan.js"

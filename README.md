@@ -1,13 +1,34 @@
 # nuxt-ui-scan 🔍
 
-> **Deterministic UI/UX audit CLI tool for Nuxt UI & Vue projects.**  
-> Inspired by [`TheOrcDev/shadscan`](https://github.com/TheOrcDev/shadscan).
+> **UI/UX audit CLI for Nuxt UI & Vue: scores your app 0–100 and finds accessibility, form, loading-state and production issues in seconds.**
 
 [![npm version](https://img.shields.io/npm/v/nuxt-ui-scan.svg?color=green)](https://www.npmjs.com/package/nuxt-ui-scan)
+[![npm downloads](https://img.shields.io/npm/dm/nuxt-ui-scan.svg)](https://www.npmjs.com/package/nuxt-ui-scan)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Node.js Version](https://img.shields.io/badge/node-%3E%3D18.0.0-blue.svg)](https://nodejs.org)
 
-`nuxt-ui-scan` performs static AST-based and structural audits on any codebase using **Nuxt UI** — including **Vue (Vite)** and **Nuxt** applications. It computes a normalized **0–100 UI/UX quality score** with letter grades (A–F) and can generate paste-ready **AI remediation plans** for AI Coding Agents (Claude, Cursor, Copilot).
+**📖 Docs & full rule reference: [cnkbekir.github.io/nuxt-ui-scan](https://cnkbekir.github.io/nuxt-ui-scan/)**
+
+`nuxt-ui-scan` performs static AST-based and structural audits on any codebase using **Nuxt UI** — including **Vue (Vite)** and **Nuxt** applications. It computes a normalized **0–100 UI/UX quality score** with letter grades (A–F), applies safe auto-fixes, and can generate paste-ready **AI remediation plans** for AI Coding Agents (Claude, Cursor, Copilot).
+
+```text
+$ npx nuxt-ui-scan
+┌   nuxt-ui-scan
+◇  Scanned 14 files (nuxt)
+◇  Categories
+│    Foundation     ████████████████ 100%  7/7 checks
+│    Interaction    n/a — no applicable checks
+│    States         n/a — no applicable checks
+│    Accessibility  ████████████████ 100%  6/6 checks
+│    Forms          ████████████████ 100%  1/1 checks
+│    Production     ████████████████ 100%  4/4 checks
+◆  All applicable checks passed.
+●  💡 2 suggestion(s) (not scored)
+│    • INTERACTION_002 Toast Feedback
+│    • STATES_003 Lists Have Empty States (3)
+└  Score: 100/100 — Grade A
+```
+<sub>Real output from scanning this repo's own docs site (`docs/`), which is built with Nuxt UI and checked in CI.</sub>
 
 ---
 
@@ -254,7 +275,12 @@ pnpm test
 
 # Test CLI locally
 node bin/nuxt-ui-scan.js .
+
+# Docs site (Nuxt UI, deployed to GitHub Pages from main)
+pnpm build && cd docs && pnpm install && pnpm dev
 ```
+
+Rule pages on the docs site are generated from the rule metadata in `src/rules/` plus the notes in `docs/app/data/rule-notes.json`. When you add a rule, add its entry there too.
 
 For release workflows and version management instructions, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
