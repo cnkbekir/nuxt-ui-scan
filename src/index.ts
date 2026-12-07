@@ -8,3 +8,4 @@ export { calculateScore, getGrade, CATEGORY_WEIGHTS } from './core/scoring.js';
 export { computeFixes, applyFixes, applyEditsToContent } from './core/fixer.js';
 export type { FixEdit, FileFixResult, ApplyFixesSummary } from './core/fixer.js';
 export { rules } from './rules/index.js';
+export { reportSARIF, reportGitHubAnnotations } from './reporters/sarif.js';

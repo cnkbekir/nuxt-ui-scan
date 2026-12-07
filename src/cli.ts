@@ -11,6 +11,7 @@ import { rules } from './rules/index.js';
 import { reportConsole } from './reporters/console.js';
 import { reportJSON } from './reporters/json.js';
 import { generateAIPrompt } from './reporters/ai-prompt.js';
+import { reportGitHubAnnotations, reportSARIF } from './reporters/sarif.js';
 import type { FrameworkType } from './types/context.js';
 import type { AuditSummary } from './types/result.js';
 
@@ -58,6 +59,8 @@ cli
   .option('--json', 'Output results as JSON')
   .option('--prompt', 'Output a Markdown remediation plan for AI coding agents')
   .option('--verbose', 'Show every issue and suggestion detail')
+  .option('--sarif <file>', 'Also write a SARIF 2.1.0 report (GitHub code scanning) to <file>')
+  .option('--annotations', 'Also print GitHub Actions annotations so findings show on the pull request diff')
   .option('--fail-under <score>', 'Exit with code 1 if the score is below the threshold')
   .option('--framework <type>', 'Force framework: nuxt or vue-spa (auto-detected by default)')
   .option('--ignore <rules>', 'Comma-separated rule IDs to skip (e.g. PRODUCTION_005,A11Y_004)')
@@ -74,6 +77,10 @@ cli
 
     if (failUnder !== undefined && Number.isNaN(failUnder)) {
       console.error('nuxt-ui-scan: --fail-under expects a number.');
+      process.exit(2);
+    }
+    if (options.annotations && (options.json || options.prompt)) {
+      console.error('nuxt-ui-scan: --annotations cannot be combined with --json or --prompt (both write to stdout).');
       process.exit(2);
     }
     if (!fs.existsSync(projectDir)) {
@@ -114,6 +121,16 @@ cli
       if (options.json) console.error(JSON.stringify({ error: message }));
       else p.log.error(pc.red(message));
       process.exit(1);
+    }
+
+    if (options.sarif) {
+      const sarifPath = path.resolve(String(options.sarif));
+      fs.mkdirSync(path.dirname(sarifPath), { recursive: true });
+      fs.writeFileSync(sarifPath, `${reportSARIF(summary, rules, readVersion(), { baseDir: process.cwd() })}\n`);
+    }
+    if (options.annotations) {
+      const annotations = reportGitHubAnnotations(summary, rules, { baseDir: process.cwd() });
+      if (annotations) console.log(annotations);
     }
 
     if (options.json) {

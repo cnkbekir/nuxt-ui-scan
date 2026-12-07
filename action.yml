@@ -1,0 +1,106 @@
+name: 'nuxt-ui-scan'
+description: 'Audit a Nuxt UI (Nuxt or Vue + Vite) project for UI/UX defects and report them on pull requests'
+author: 'Bekir Çankaya'
+branding:
+  icon: 'check-square'
+  color: 'green'
+
+inputs:
+  directory:
+    description: 'Project directory to scan, relative to the repository root'
+    required: false
+    default: '.'
+  fail-under:
+    description: 'Fail the step when the score (0-100) is below this value. Empty: never fail on score'
+    required: false
+    default: ''
+  ignore:
+    description: 'Comma-separated rule IDs to skip (e.g. PRODUCTION_004,A11Y_005)'
+    required: false
+    default: ''
+  ignore-paths:
+    description: 'Comma-separated globs to exclude from scanning'
+    required: false
+    default: ''
+  framework:
+    description: 'Force the framework: nuxt or vue-spa (auto-detected by default)'
+    required: false
+    default: ''
+  annotations:
+    description: 'Show findings as annotations on the pull request diff'
+    required: false
+    default: 'true'
+  sarif-file:
+    description: 'Where to write the SARIF report'
+    required: false
+    default: 'nuxt-ui-scan.sarif'
+  upload-sarif:
+    description: 'Upload the SARIF report to GitHub code scanning (needs security-events: write; private repos need GitHub Advanced Security)'
+    required: false
+    default: 'false'
+  version:
+    description: 'nuxt-ui-scan version from npm'
+    required: false
+    default: 'latest'
+
+outputs:
+  score:
+    description: 'Total score (0-100)'
+    value: ${{ steps.scan.outputs.score }}
+  grade:
+    description: 'Letter grade (A-F)'
+    value: ${{ steps.scan.outputs.grade }}
+  sarif-file:
+    description: 'Path of the SARIF report'
+    value: ${{ inputs.sarif-file }}
+
+runs:
+  using: 'composite'
+  steps:
+    - id: scan
+      shell: bash
+      env:
+        INPUT_DIRECTORY: ${{ inputs.directory }}
+        INPUT_FAIL_UNDER: ${{ inputs.fail-under }}
+        INPUT_IGNORE: ${{ inputs.ignore }}
+        INPUT_IGNORE_PATHS: ${{ inputs.ignore-paths }}
+        INPUT_FRAMEWORK: ${{ inputs.framework }}
+        INPUT_ANNOTATIONS: ${{ inputs.annotations }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        INPUT_VERSION: ${{ inputs.version }}
+      run: |
+        args=("$INPUT_DIRECTORY" --sarif "$INPUT_SARIF_FILE")
+        [[ -n "$INPUT_FAIL_UNDER" ]] && args+=(--fail-under "$INPUT_FAIL_UNDER")
+        [[ -n "$INPUT_IGNORE" ]] && args+=(--ignore "$INPUT_IGNORE")
+        [[ -n "$INPUT_IGNORE_PATHS" ]] && args+=(--ignore-paths "$INPUT_IGNORE_PATHS")
+        [[ -n "$INPUT_FRAMEWORK" ]] && args+=(--framework "$INPUT_FRAMEWORK")
+        [[ "$INPUT_ANNOTATIONS" == "true" ]] && args+=(--annotations)
+
+        # Keep going on a failing score so the report is still uploaded; the last step fails the job.
+        set +e
+        npx --yes "nuxt-ui-scan@$INPUT_VERSION" "${args[@]}"
+        code=$?
+        set -e
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+
+        if [[ -f "$INPUT_SARIF_FILE" ]]; then
+          node -e '
+            const run = require(require("path").resolve(process.argv[1])).runs[0];
+            console.log(`score=${run.properties.score}`);
+            console.log(`grade=${run.properties.grade}`);
+          ' "$INPUT_SARIF_FILE" >> "$GITHUB_OUTPUT"
+        fi
+
+    - if: ${{ inputs.upload-sarif == 'true' && hashFiles(inputs.sarif-file) != '' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.sarif-file }}
+        category: nuxt-ui-scan
+
+    - if: ${{ steps.scan.outputs.exit-code != '0' }}
+      shell: bash
+      env:
+        EXIT_CODE: ${{ steps.scan.outputs.exit-code }}
+      run: |
+        echo "::error::nuxt-ui-scan failed (exit code $EXIT_CODE). See the scan step above."
+        exit "$EXIT_CODE"
