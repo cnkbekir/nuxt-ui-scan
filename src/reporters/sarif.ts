@@ -3,6 +3,12 @@ import type { AuditSummary } from '../types/result.js';
 import type { Rule, RuleKind, RuleViolation } from '../types/rule.js';
 
 const INFORMATION_URI = 'https://github.com/cnkbekir/nuxt-ui-scan';
+const DOCS_URI = 'https://cnkbekir.github.io/nuxt-ui-scan';
+
+/** Per-rule docs page, e.g. STATES_002 -> /rules/states-002. */
+export function ruleHelpUri(id: string): string {
+  return `${DOCS_URI}/rules/${id.toLowerCase().replace(/_/g, '-')}`;
+}
 
 export interface LocationOptions {
   /**
@@ -42,7 +48,7 @@ export function reportSARIF(summary: AuditSummary, rules: Rule[], version: strin
       name: rule?.name.replace(/[^A-Za-z0-9]+/g, '') || id,
       shortDescription: { text: rule?.name ?? id },
       fullDescription: { text: rule?.description ?? id },
-      helpUri: `${INFORMATION_URI}#rules`,
+      helpUri: ruleHelpUri(id),
       defaultConfiguration: { level: level(rule?.kind) },
       properties: { tags: ['ui', 'ux', rule?.category ?? 'other', rule?.kind ?? 'check'] },
     };

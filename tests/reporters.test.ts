@@ -85,6 +85,7 @@ describe('reporters', () => {
     const run = log.runs[0];
     expect(run.tool.driver).toMatchObject({ name: 'nuxt-ui-scan', version: '1.2.3' });
     expect(run.tool.driver.rules.map((r: any) => r.id)).toEqual(['CHK_1', 'SUG_1']);
+    expect(run.tool.driver.rules[0].helpUri).toBe('https://cnkbekir.github.io/nuxt-ui-scan/rules/chk-1');
     expect(run.properties).toMatchObject({ score: summary.totalScore, grade: summary.grade });
 
     const [check, suggestion] = run.results;
