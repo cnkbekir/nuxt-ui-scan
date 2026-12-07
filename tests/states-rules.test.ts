@@ -37,6 +37,7 @@ describe('STATES_002 fetch errors handled', () => {
     ['<p>{{ page?.title }}</p>', "const { data: page } = await useAsyncData('p', () => queryCollection('docs').path('/').first())"],
     ['<p>{{ page }}</p>', "const { data: page } = await useFetch('/api/p')\nif (!page.value) {\n  throw createError({ statusCode: 404 })\n}"],
     ['<p>{{ data }}</p>', "const { data } = await useAsyncData('chart', async () => dates.map(() => randomInt(1, 9)))"],
+    ['<p>{{ data }}</p>', "const { data } = await useAsyncData('s', async () => { const s = []; s.push(new Date().getTime()); return s.sort((a, b) => b - a) })"],
     ['<div v-if="data?.id">{{ data.id }}</div><UError v-else :error="{ statusCode: 404 }" />', "const { data } = await useFetch('/api/chat')"],
   ])('treats handled or non-failing fetches as fine: %s', async (tpl, script) => {
     expect((await runTemplate(errorStateHandledRule, tpl, script)).passed).toBe(true);

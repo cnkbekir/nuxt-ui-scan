@@ -46,6 +46,8 @@ function hasGlobalQueryErrorHandler(ctx: AuditContext): boolean {
 
 /** Nuxt Content reads its bundled database; a missing page is handled with createError(404). */
 const LOCAL_CONTENT = /^queryCollection/;
+/** Synchronous getters that would otherwise look like `get…` I/O (Date, DOM, Web Storage). */
+const SYNC_GETTER = /\.get(Time|Date|Day|FullYear|Month|Hours|Minutes|Seconds|Milliseconds|TimezoneOffset|UTC\w*|Attribute|Item|ComputedStyle|BoundingClientRect)$/;
 /** Callee names that suggest network or storage I/O inside a useAsyncData handler. */
 const IO_CALL = /fetch|query|request|api|axios|supabase|firebase|firestore|client|\bdb\b|sql|load|graphql|gql|rpc|invoke|send|post|http|^get[A-Z_]|\.get[A-Z_]|^list[A-Z]|\.list[A-Z]|^find[A-Z]|\.find[A-Z]/i;
 
@@ -79,7 +81,7 @@ function handlerKind(u: FetchUsage): 'content' | 'memory' | 'io' {
     if (n.type === 'CallExpression') {
       const name = calleeName(n) ?? '';
       if (LOCAL_CONTENT.test(name.split('.')[0])) content = true;
-      else if (IO_CALL.test(name)) io = true;
+      else if (IO_CALL.test(name) && !SYNC_GETTER.test(name)) io = true;
     }
   });
   if (content && !io) return 'content'; // queryCollection(…).first() returns the query chain
