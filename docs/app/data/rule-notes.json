@@ -1,0 +1,236 @@
+{
+  "FOUNDATION_001": {
+    "why": "<UApp> is the required root wrapper in Nuxt UI v4 that provides global configuration, toast notifications, tooltips, and overlay portals. Without it, useToast(), modals, slideovers, and tooltips fail to render or function properly.",
+    "detects": "Checks all parsed Vue templates for a <UApp> component; returns not applicable if the project contains no Vue files.",
+    "bad": "<template>\n  <NuxtLayout>\n    <NuxtPage />\n  </NuxtLayout>\n</template>",
+    "good": "<template>\n  <UApp>\n    <NuxtLayout>\n      <NuxtPage />\n    </NuxtLayout>\n  </UApp>\n</template>"
+  },
+  "FOUNDATION_002": {
+    "why": "Unhandled runtime or route errors leave users stuck on a blank screen or an unbranded default error page. Configuring an error boundary ensures users see a branded recovery page instead.",
+    "detects": "In Nuxt projects, checks for error.vue (including app/error.vue or src/error.vue) or <NuxtErrorBoundary> in templates; in Vue SPAs, checks scripts for app.config.errorHandler =, onErrorCaptured(), or errorCaptured().",
+    "bad": "<!-- app/app.vue (no error.vue or <NuxtErrorBoundary>) -->\n<template>\n  <UApp>\n    <NuxtPage />\n  </UApp>\n</template>",
+    "good": "<!-- app/error.vue -->\n<script setup lang=\"ts\">\nimport type { NuxtError } from '#app'\ndefineProps<{ error: NuxtError }>()\n</script>\n<template>\n  <UError :error=\"error\" />\n</template>"
+  },
+  "FOUNDATION_003": {
+    "why": "Installing @nuxt/ui alone is not enough because components, auto-imports, and theme tokens only work when registered in your build configuration. Missing registration causes unresolved components and unstyled UI at runtime.",
+    "detects": "Checks package.json for @nuxt/ui or @nuxt/ui-pro, then verifies it is listed in nuxt.config.* (for Nuxt) or registered via @nuxt/ui/vite in vite.config.* (for Vue SPAs). Returns not applicable without package.json and passes with lower confidence if no config file is found.",
+    "bad": "// nuxt.config.ts\nexport default defineNuxtConfig({\n  devtools: { enabled: true }\n})",
+    "good": "// nuxt.config.ts\nexport default defineNuxtConfig({\n  modules: ['@nuxt/ui'],\n  devtools: { enabled: true }\n})"
+  },
+  "FOUNDATION_004": {
+    "why": "A favicon helps users identify your application quickly across browser tabs, bookmarks, and history lists. Missing favicons also cause browsers to fire extra 404 requests on initial page loads.",
+    "detects": "Checks for a favicon file under public/ (public/favicon.* or public/*.ico) or a rel=\"icon\", rel=\"shortcut icon\", or rel=\"apple-touch-icon\" link in HTML, script, or Vue files.",
+    "bad": "// No public/favicon.* and no icon link\nexport default defineNuxtConfig({\n  app: { head: { title: 'My App' } }\n})",
+    "good": "// Or add public/favicon.ico / public/favicon.svg\nexport default defineNuxtConfig({\n  app: { head: { link: [{ rel: 'icon', href: '/favicon.svg' }] } }\n})"
+  },
+  "FOUNDATION_005": {
+    "why": "Visiting a broken or mistyped URL without a 404 handler leaves users staring at an empty view or an unhelpful technical error. A dedicated 404 page explains what happened and lets users navigate back to safety.",
+    "detects": "Checks for a catch-all page matching pages/[...slug].vue; in Nuxt it also accepts error.vue, and in Vue SPAs it checks scripts for a router catch-all route (:pathMatch(.*), :catchAll(.*), path: '*', or :<name>(.*)*).",
+    "bad": "app/\n  pages/\n    index.vue\n    about.vue\n# No error.vue or pages/[...slug].vue",
+    "good": "<!-- app/pages/[...slug].vue -->\n<template>\n  <UError\n    :error=\"{ statusCode: 404, statusMessage: 'Page not found' }\"\n  />\n</template>"
+  },
+  "FOUNDATION_006": {
+    "why": "Descriptive page titles and meta descriptions improve search engine indexing, social link previews, and tab readability when users have multiple tabs open. Without metadata, pages fall back to raw URLs or generic browser defaults.",
+    "detects": "Checks scripts for useHead(), useSeoMeta(), useServerSeoMeta(), or useServerHead(), nuxt.config.* for app.head.title, or index.html for a non-empty <title> element.",
+    "bad": "<!-- app/pages/pricing.vue -->\n<template>\n  <UPageHeader title=\"Pricing\" />\n</template>",
+    "good": "<!-- app/pages/pricing.vue -->\n<script setup lang=\"ts\">\nuseSeoMeta({\n  title: 'Pricing - Acme',\n  description: 'Compare plans and features.'\n})\n</script>\n<template><UPageHeader title=\"Pricing\" /></template>"
+  },
+  "FOUNDATION_007": {
+    "why": "Letting users toggle between light and dark mode respects visual comfort and ambient lighting preferences. Nuxt UI includes built-in color mode components and composables that manage state and persistence automatically.",
+    "detects": "Checks templates for UColorModeButton, UColorModeSelect, UColorModeSwitch, UColorModeAvatar, or UColorModeImage, or scripts for useColorMode() or useDark(). Exempts projects where nuxt.config.* or vite.config.* sets colorMode: false.",
+    "bad": "<template>\n  <UHeader title=\"My App\">\n    <template #right>\n      <UButton to=\"/login\" label=\"Sign in\" />\n    </template>\n  </UHeader>\n</template>",
+    "good": "<template>\n  <UHeader title=\"My App\">\n    <template #right>\n      <UColorModeButton />\n      <UButton to=\"/login\" label=\"Sign in\" />\n    </template>\n  </UHeader>\n</template>"
+  },
+  "FOUNDATION_008": {
+    "why": "In Nuxt UI v3 and v4, Tailwind CSS v4 and component theme tokens are loaded through an explicit @import \"@nuxt/ui\" CSS directive. Omitting it leaves components unstyled and missing semantic design tokens.",
+    "detects": "Checks project CSS files for @import \"@nuxt/ui\" (or @nuxt/ui-pro and subpath imports). Exempts projects without package.json, Nuxt UI v2, projects with no CSS files, and nuxt.config.* files with css: false.",
+    "bad": "/* app/assets/css/main.css */\n@import \"tailwindcss\";",
+    "good": "/* app/assets/css/main.css */\n@import \"tailwindcss\";\n@import \"@nuxt/ui\";"
+  },
+  "FORMS_001": {
+    "why": "Validating form inputs before submission prevents invalid data from reaching your backend and gives users immediate guidance when correcting mistakes. <UForm> integrates directly with Standard Schema validators like Zod and Valibot as well as custom validate functions.",
+    "detects": "Checks every <UForm> element in templates for a :schema or :validate prop. Exempts <UForm> elements using v-bind spread props, and returns not applicable if no <UForm> exists.",
+    "bad": "<template>\n  <UForm :state=\"state\" @submit=\"onSubmit\">\n    <UFormField label=\"Email\" name=\"email\">\n      <UInput v-model=\"state.email\" />\n    </UFormField>\n    <UButton type=\"submit\" label=\"Save\" />\n  </UForm>\n</template>",
+    "good": "<template>\n  <UForm :schema=\"schema\" :state=\"state\" @submit=\"onSubmit\">\n    <UFormField label=\"Email\" name=\"email\">\n      <UInput v-model=\"state.email\" />\n    </UFormField>\n    <UButton type=\"submit\" label=\"Save\" />\n  </UForm>\n</template>"
+  },
+  "FORMS_002": {
+    "why": "Running validation without displaying the resulting errors leaves users confused about why a form will not submit. Nuxt UI surfaces field-level errors automatically when <UFormField> has a matching name prop.",
+    "detects": "Checks <UForm> elements with a schema or validate prop and flags those that neither handle @error nor contain at least one <UFormField>/<UFormGroup> with name, error, or v-bind spread props. Exempts <UForm> with v-bind spread props, and returns not applicable if no validated <UForm> exists.",
+    "bad": "<template>\n  <UForm :schema=\"schema\" :state=\"state\" @submit=\"onSubmit\">\n    <UFormField label=\"Email\">\n      <UInput v-model=\"state.email\" />\n    </UFormField>\n    <UButton type=\"submit\" label=\"Submit\" />\n  </UForm>\n</template>",
+    "good": "<template>\n  <UForm :schema=\"schema\" :state=\"state\" @submit=\"onSubmit\">\n    <UFormField label=\"Email\" name=\"email\">\n      <UInput v-model=\"state.email\" />\n    </UFormField>\n    <UButton type=\"submit\" label=\"Submit\" />\n  </UForm>\n</template>"
+  },
+  "FORMS_003": {
+    "why": "Semantic input types ensure mobile devices show the right virtual keyboard, browsers provide accurate autofill, and password fields mask sensitive input. Leaving them as plain text creates friction and risks exposing sensitive values.",
+    "detects": "Checks <UInput> and <input> elements defaulting to type=\"text\" whose v-model, name, id, autocomplete, placeholder, or parent <UFormField> name/label matches password, email, phone/tel, or URL patterns. Exempts v-bind spread props, bound :type, tabindex=\"-1\", search/filter terms or search icons, and non-HTTP URL schemes.",
+    "bad": "<template>\n  <UFormField label=\"Password\" name=\"password\">\n    <UInput v-model=\"state.password\" placeholder=\"Enter password\" />\n  </UFormField>\n</template>",
+    "good": "<template>\n  <UFormField label=\"Password\" name=\"password\">\n    <UInput v-model=\"state.password\" type=\"password\" />\n  </UFormField>\n</template>"
+  },
+  "FORMS_004": {
+    "why": "Marking mandatory fields upfront prevents users from guessing which inputs are optional and hitting avoidable validation errors after submitting. Adding required on <UFormField> lets Nuxt UI render the required indicator consistently.",
+    "detects": "Checks <UForm> elements with a schema or validate prop that contain <UFormField>/<UFormGroup> children and flags forms where none has a required prop. Exempts validated forms without field children and returns not applicable if no validated <UForm> exists.",
+    "bad": "<template>\n  <UForm :schema=\"schema\" :state=\"state\" @submit=\"onSubmit\">\n    <UFormField label=\"Full Name\" name=\"name\">\n      <UInput v-model=\"state.name\" />\n    </UFormField>\n  </UForm>\n</template>",
+    "good": "<template>\n  <UForm :schema=\"schema\" :state=\"state\" @submit=\"onSubmit\">\n    <UFormField label=\"Full Name\" name=\"name\" required>\n      <UInput v-model=\"state.name\" />\n    </UFormField>\n  </UForm>\n</template>"
+  },
+  "FORMS_005": {
+    "why": "Users expect both clicking a submit button and pressing Enter inside a form field to submit the form. A @submit form without a submit control breaks Enter-key submission, while a submit button without @submit does nothing when activated.",
+    "detects": "Checks each <UForm> for mismatches between @submit and submit controls (<UButton type=\"submit\">, <button> with default/submit type, <input type=\"submit\">, or an external element with form=\"<id>\"). Exempts <UForm> with v-bind spread props and allows missing submit buttons when the file calls .submit() programmatically; returns not applicable if no <UForm> exists.",
+    "bad": "<template>\n  <UForm :schema=\"schema\" :state=\"state\" @submit=\"onSubmit\">\n    <UFormField label=\"Email\" name=\"email\">\n      <UInput v-model=\"state.email\" />\n    </UFormField>\n    <UButton label=\"Save\" @click=\"onSubmit\" />\n  </UForm>\n</template>",
+    "good": "<template>\n  <UForm :schema=\"schema\" :state=\"state\" @submit=\"onSubmit\">\n    <UFormField label=\"Email\" name=\"email\">\n      <UInput v-model=\"state.email\" />\n    </UFormField>\n    <UButton type=\"submit\" label=\"Save\" />\n  </UForm>\n</template>"
+  },
+  "FORMS_006": {
+    "why": "Using a placeholder instead of a real label harms usability because placeholder text disappears as soon as the user starts typing. Placeholders also often have insufficient contrast and are not reliably exposed as accessible field names.",
+    "detects": "Checks form controls (UInput, UTextarea, USelect, USelectMenu, UInputMenu, UInputNumber, UInputTags, UPinInput, UCheckbox, USwitch, URadioGroup, UCheckboxGroup, input, textarea, select) that have a placeholder prop but no accessible label. Exempts v-bind spread props, aria-label/aria-labelledby, wrapping or for-linked <label>, labeled parent <UFormField>/<UFormGroup>, toggle label/legend props or slots, and hidden/non-labelable native inputs.",
+    "bad": "<template>\n  <UFormField name=\"email\">\n    <UInput v-model=\"state.email\" placeholder=\"Enter your email\" />\n  </UFormField>\n</template>",
+    "good": "<template>\n  <UFormField label=\"Email\" name=\"email\">\n    <UInput v-model=\"state.email\" placeholder=\"you@example.com\" />\n  </UFormField>\n</template>"
+  },
+  "INTERACTION_001": {
+    "why": "Users expect command palettes to open immediately via the standard Cmd+K or Ctrl+K keyboard shortcut. Without a registered shortcut, users are forced to hunt for a trigger button, losing the main speed benefit of a command palette.",
+    "detects": "Checks templates for <UCommandPalette> and verifies that a script calls defineShortcuts with meta_k, ctrl_k, or control_k, or that <UDashboardSearch>/<UContentSearch> is present. Returns not applicable if neither <UCommandPalette> nor those search components exist.",
+    "bad": "<template>\n  <UModal v-model:open=\"open\">\n    <template #content>\n      <UCommandPalette :groups=\"groups\" />\n    </template>\n  </UModal>\n</template>",
+    "good": "<script setup lang=\"ts\">\nconst open = ref(false)\ndefineShortcuts({ meta_k: () => { open.value = !open.value } })\n</script>\n<template>\n  <UModal v-model:open=\"open\" title=\"Search\"><template #content><UCommandPalette :groups=\"groups\" /></template></UModal>\n</template>"
+  },
+  "INTERACTION_002": {
+    "why": "Non-blocking toast notifications reassure users that actions like saving, copying, or deleting succeeded or failed without interrupting their flow. Without feedback, users cannot tell whether an action worked.",
+    "detects": "Checks script blocks across all Vue, TypeScript, and JavaScript files for a useToast() call; returns not applicable if no files exist.",
+    "bad": "<script setup lang=\"ts\">\nasync function copyKey() {\n  await navigator.clipboard.writeText(apiKey.value)\n}\n</script>",
+    "good": "<script setup lang=\"ts\">\nconst toast = useToast()\nasync function copyKey() {\n  await navigator.clipboard.writeText(apiKey.value)\n  toast.add({ title: 'Copied to clipboard', color: 'success' })\n}\n</script>"
+  },
+  "INTERACTION_003": {
+    "why": "Desktop navigation menus and sidebars easily overflow or become unusable on narrow mobile viewports. Providing a built-in responsive header, collapsible sidebar, drawer, or slideover keeps navigation accessible on every screen size.",
+    "detects": "Checks templates containing <nav> or <UNavigationMenu> for the presence of <UHeader>, <UDashboardSidebar>, <UDashboardNavbar>, <UDrawer>, or <USlideover>. Returns not applicable if neither <nav> nor <UNavigationMenu> is found.",
+    "bad": "<template>\n  <header class=\"flex items-center justify-between px-6\">\n    <UNavigationMenu :items=\"items\" />\n  </header>\n</template>",
+    "good": "<template>\n  <UHeader title=\"Acme\">\n    <UNavigationMenu :items=\"items\" />\n    <template #body>\n      <UNavigationMenu :items=\"items\" orientation=\"vertical\" />\n    </template>\n  </UHeader>\n</template>"
+  },
+  "INTERACTION_004": {
+    "why": "Deeply nested routes can leave users disoriented about where they are in an application's hierarchy. Breadcrumbs show the current path and provide one-click navigation back to parent sections.",
+    "detects": "Checks for Vue pages nested two or more directories below pages/ (pages/<dir>/<subdir>/<file>.vue) and verifies whether <UBreadcrumb> appears in any template. Returns not applicable if no deeply nested pages exist.",
+    "bad": "<!-- app/pages/settings/billing/invoices.vue -->\n<template>\n  <UPageHeader title=\"Invoices\" />\n</template>",
+    "good": "<!-- app/pages/settings/billing/invoices.vue -->\n<template>\n  <UBreadcrumb :items=\"items\" />\n  <UPageHeader title=\"Invoices\" />\n</template>"
+  },
+  "INTERACTION_005": {
+    "why": "Executing destructive actions like deleting or purging data on a single click risks accidental and irreversible data loss. Requiring confirmation via a modal or overlay gives users a chance to review and cancel before proceeding.",
+    "detects": "Checks <UButton>, <button>, and <UDropdownMenu> elements whose @click calls a delete, remove, destroy, or purge handler, flagging files without confirm(), useOverlay(), .open(), or <UModal> (when <UModal> exists in the project). Returns not applicable if no destructive click handlers are found.",
+    "bad": "<template>\n  <UButton color=\"error\" label=\"Delete\" @click=\"deleteAccount()\" />\n</template>",
+    "good": "<template>\n  <UButton color=\"error\" label=\"Delete\" @click=\"confirmOpen = true\" />\n  <UModal v-model:open=\"confirmOpen\" title=\"Delete account?\">\n    <template #footer>\n      <UButton color=\"error\" label=\"Confirm\" @click=\"deleteAccount()\" />\n    </template>\n  </UModal>\n</template>"
+  },
+  "INTERACTION_006": {
+    "why": "In Nuxt UI v3 and v4, overlay components bind their visibility state through the open prop instead of modelValue. Using bare v-model silently fails to open or close the overlay when reactive state updates.",
+    "detects": "Checks <UModal>, <UDrawer>, <USlideover>, <UPopover>, <UDropdownMenu>, <UContextMenu>, and <UTooltip> elements and flags any using bare v-model without an :open argument. Returns not applicable if none of those overlay components exist.",
+    "bad": "<template>\n  <UModal v-model=\"isOpen\" title=\"Edit profile\">\n    <template #body><ProfileForm /></template>\n  </UModal>\n</template>",
+    "good": "<template>\n  <UModal v-model:open=\"isOpen\" title=\"Edit profile\">\n    <template #body><ProfileForm /></template>\n  </UModal>\n</template>"
+  },
+  "STATES_001": {
+    "why": "Lazy or non-awaited data fetches render the template immediately before data arrives. Reading the loading state to show a <USkeleton> or :loading indicator prevents blank gaps and jarring layout shifts while waiting for responses.",
+    "detects": "Finds variable-assigned useFetch, useAsyncData, useLazyFetch, useLazyAsyncData, or useQuery calls in production files that are lazy (useLazy*, lazy: true, or server: false) or not awaited, and flags those never reading pending, status, asyncStatus, isLoading, isPending, or isFetching. Exempts rest-destructured or escaped bindings and non-production files; returns not applicable if no matching calls exist.",
+    "bad": "<script setup lang=\"ts\">\nconst { data } = useFetch('/api/users', { lazy: true })\n</script>\n<template>\n  <UserList :users=\"data\" />\n</template>",
+    "good": "<script setup lang=\"ts\">\nconst { data, status } = useFetch('/api/users', { lazy: true })\n</script>\n<template>\n  <USkeleton v-if=\"status === 'pending'\" class=\"h-24 w-full\" />\n  <UserList v-else :users=\"data\" />\n</template>"
+  },
+  "STATES_002": {
+    "why": "Network requests inevitably fail at times due to timeouts, outages, or permission errors. Ignoring the fetch error state leaves users staring at empty or broken UI instead of receiving clear recovery feedback.",
+    "detects": "Checks variable-assigned useFetch, useAsyncData, useLazyFetch, useLazyAsyncData, and useQuery calls in production files that never read error or isError. Exempts files using <NuxtErrorBoundary>, useQuery with an onError option or global QueryCache/PiniaColada/PiniaColadaQueryHooks onError handler, rest-destructured or escaped bindings, and non-production files.",
+    "bad": "<script setup lang=\"ts\">\nconst { data } = await useFetch('/api/projects')\n</script>\n<template>\n  <ProjectGrid :items=\"data\" />\n</template>",
+    "good": "<script setup lang=\"ts\">\nconst { data, error } = await useFetch('/api/projects')\n</script>\n<template>\n  <UAlert v-if=\"error\" color=\"error\" :title=\"error.message\" />\n  <ProjectGrid v-else :items=\"data\" />\n</template>"
+  },
+  "STATES_003": {
+    "why": "Dynamic collections frequently start empty or return zero matches after filtering. Rendering a clear empty state like <UEmpty> reassures users that the page loaded properly and guides them toward creating or finding items.",
+    "detects": "Checks v-for elements iterating over dynamic data sources and flags those without a v-if, v-else-if, v-else, or v-show directive on the element, an ancestor, or a sibling. Exempts literal arrays/ranges/objects in v-for and variables initialized as static array literals; returns not applicable if no dynamic v-for lists exist.",
+    "bad": "<template>\n  <div class=\"space-y-2\">\n    <UCard v-for=\"item in items\" :key=\"item.id\">\n      {{ item.name }}\n    </UCard>\n  </div>\n</template>",
+    "good": "<template>\n  <div v-if=\"items.length\" class=\"space-y-2\">\n    <UCard v-for=\"item in items\" :key=\"item.id\">{{ item.name }}</UCard>\n  </div>\n  <UEmpty v-else title=\"No items yet\" />\n</template>"
+  },
+  "STATES_004": {
+    "why": "Buttons that trigger asynchronous actions without a pending indicator encourage impatient double-clicks and duplicate submissions. Binding :loading or enabling loading-auto shows progress and blocks repeated clicks automatically.",
+    "detects": "Checks <UButton> elements with async @click handlers and <UButton type=\"submit\"> elements inside <UForm> with async @submit handlers. Exempts buttons (or parent <UForm> for submit buttons) with loading, loading-auto, bound :disabled, or a bound prop referencing a pending flag; returns not applicable if no async button candidates exist.",
+    "bad": "<template>\n  <UButton label=\"Save changes\" @click=\"saveProfile\" />\n</template>",
+    "good": "<template>\n  <UButton label=\"Save changes\" loading-auto @click=\"saveProfile\" />\n</template>"
+  },
+  "STATES_005": {
+    "why": "After submitting a form, users need clear confirmation that their changes succeeded. Showing a toast, navigating to a confirmation route, or rendering a success alert closes the loop and prevents duplicate submits.",
+    "detects": "Checks <UForm> elements with @submit and flags files whose scripts contain no feedback indicator (useToast, toast.add, navigateTo, router.push/replace, $emit/emit, or success) and whose templates contain no <UAlert>. Returns not applicable if no <UForm @submit> exists.",
+    "bad": "<script setup lang=\"ts\">\nasync function onSubmit() {\n  await $fetch('/api/settings', { method: 'POST', body: state })\n}\n</script>\n<template><UForm :state=\"state\" @submit=\"onSubmit\" /></template>",
+    "good": "<script setup lang=\"ts\">\nconst toast = useToast()\nasync function onSubmit() {\n  await $fetch('/api/settings', { method: 'POST', body: state })\n  toast.add({ title: 'Settings saved', color: 'success' })\n}\n</script>\n<template><UForm :state=\"state\" @submit=\"onSubmit\" /></template>"
+  },
+  "A11Y_001": {
+    "why": "Screen readers rely on accessible names to describe controls; an icon-only button without text or an aria-label is announced simply as \"button\" with no purpose. Providing a descriptive label makes icon actions understandable to assistive technology users.",
+    "detects": "Checks <UButton> elements (with icon, leading-icon, trailing-icon, avatar, or children) and <button> elements containing only icon or image children, flagging those without aria-label, aria-labelledby, label, title, or readable text content. Exempts v-bind spread props and aria-hidden=\"true\".",
+    "bad": "<template>\n  <UButton icon=\"i-lucide-trash\" color=\"error\" @click=\"removeItem\" />\n</template>",
+    "good": "<template>\n  <UButton\n    icon=\"i-lucide-trash\"\n    color=\"error\"\n    aria-label=\"Delete item\"\n    @click=\"removeItem\"\n  />\n</template>"
+  },
+  "A11Y_002": {
+    "why": "Alternative text conveys the meaning of images to screen reader users and serves as fallback copy when assets fail to load. Omitting alt causes assistive technologies to read raw file URLs or miss important visual context.",
+    "detects": "Checks <img>, <NuxtImg>, <NuxtPicture>, and <UAvatar> (with a src prop) elements and flags any missing an alt prop or attribute. Exempts v-bind spread props, aria-hidden=\"true\", role=\"presentation\" or role=\"none\", and <UAvatar> without src.",
+    "bad": "<template>\n  <NuxtImg src=\"/hero.png\" class=\"w-full rounded-lg\" />\n  <UAvatar src=\"/avatar.jpg\" />\n</template>",
+    "good": "<template>\n  <NuxtImg src=\"/hero.png\" alt=\"Dashboard overview\" class=\"w-full rounded-lg\" />\n  <UAvatar src=\"/avatar.jpg\" alt=\"Jane Doe\" />\n</template>"
+  },
+  "A11Y_003": {
+    "why": "Form controls require a programmatic label so screen reader and voice-control users know what information to enter and can navigate directly to the input. Unlabeled controls force users to infer purpose from visual proximity alone.",
+    "detects": "Checks form controls without a placeholder prop (placeholder-only controls are reported by FORMS_006) and flags those lacking an accessible label. Exempts v-bind spread props, aria-label/aria-labelledby, wrapping or for-linked <label>, labeled parent <UFormField>/<UFormGroup>, toggle label/legend props or slots, and hidden/non-labelable native inputs.",
+    "bad": "<template>\n  <UFormField name=\"role\">\n    <USelect v-model=\"state.role\" :items=\"roles\" />\n  </UFormField>\n</template>",
+    "good": "<template>\n  <UFormField label=\"Role\" name=\"role\">\n    <USelect v-model=\"state.role\" :items=\"roles\" />\n  </UFormField>\n</template>"
+  },
+  "A11Y_004": {
+    "why": "Screen reader users commonly skim and navigate pages by jumping across heading levels. Skipping levels (such as jumping from <h1> directly to <h3>) disrupts the semantic document outline and makes section hierarchy harder to follow.",
+    "detects": "Checks <h1> through <h6> elements in document order within each Vue template and flags any heading whose level increases by more than one step over the preceding heading. Returns not applicable if no <h1>–<h6> tags exist.",
+    "bad": "<template>\n  <section>\n    <h1>Account Settings</h1>\n    <h3>Billing Details</h3>\n  </section>\n</template>",
+    "good": "<template>\n  <section>\n    <h1>Account Settings</h1>\n    <h2 class=\"text-lg font-semibold\">Billing Details</h2>\n  </section>\n</template>"
+  },
+  "A11Y_005": {
+    "why": "Without a skip link, keyboard and switch-device users must tab through every repeated header and navigation link on every page before reaching the primary content. A skip-to-content link lets them jump straight to the main section on the first Tab press.",
+    "detects": "Searches templates for an <a>, <ULink>, or <NuxtLink> whose static href or to starts with # and that has an sr-only class, \"skip\" in its source, or readable text paired with a target containing \"main\" or \"content\".",
+    "bad": "<template>\n  <UApp>\n    <UHeader title=\"My App\" />\n    <main id=\"main\"><NuxtPage /></main>\n  </UApp>\n</template>",
+    "good": "<template>\n  <UApp>\n    <a href=\"#main\" class=\"sr-only focus:not-sr-only\">Skip to content</a>\n    <UHeader title=\"My App\" />\n    <main id=\"main\"><NuxtPage /></main>\n  </UApp>\n</template>"
+  },
+  "A11Y_006": {
+    "why": "Removing focus outlines with outline-none or outline-0 without a replacement leaves keyboard users unable to see which element is currently active. Pairing outline removal with visible styles such as focus-visible:ring-2 keeps keyboard navigation clear.",
+    "detects": "Checks elements whose class or :ui prop contains outline-none, outline-0, or outline-hidden without a replacement focus class (such as focus-visible:, focus:ring, focus:border, focus:shadow, focus-within:, focus:bg-, focus:underline, or non-hidden focus:outline-*). Exempts elements inside an ancestor with focus-within: and returns not applicable if there are no parsed Vue templates.",
+    "bad": "<template>\n  <button class=\"rounded px-3 py-2 outline-none\" @click=\"open\">\n    Options\n  </button>\n</template>",
+    "good": "<template>\n  <UButton label=\"Options\" @click=\"open\" />\n  <!-- Or pair outline-none with focus-visible:ring-2 focus-visible:ring-primary -->\n</template>"
+  },
+  "A11Y_007": {
+    "why": "Native buttons and <UButton> include keyboard focusability and Enter/Space activation by default. Attaching @click to static elements like <div> or <span> without tabindex and keyboard listeners locks out keyboard and assistive-technology users.",
+    "detects": "Flags static HTML tags (div, span, li, td, tr, section, svg, etc.) with a non-empty @click listener unless they have both a tabindex prop and a @keydown, @keyup, or @keypress handler. Exempts aria-hidden=\"true\", v-html, and empty @click.stop modifiers; returns not applicable if no parsed Vue templates exist.",
+    "bad": "<template>\n  <div class=\"cursor-pointer rounded p-3\" @click=\"selectCard(item)\">\n    {{ item.title }}\n  </div>\n</template>",
+    "good": "<template>\n  <UButton variant=\"ghost\" class=\"w-full justify-start p-3\" @click=\"selectCard(item)\">\n    {{ item.title }}\n  </UButton>\n</template>"
+  },
+  "A11Y_008": {
+    "why": "Nuxt UI v4 overlays (<UModal>, <UDrawer>, <USlideover>) wrap Reka UI dialog primitives, which require an accessible title so screen readers announce the dialog's purpose when opened. Missing a title breaks screen reader announcements and triggers Reka UI warnings.",
+    "detects": "Checks <UModal>, <UDrawer>, and <USlideover> elements and flags any missing title, aria-label, or aria-labelledby props and lacking #title, #header, or #content slots. Exempts v-bind spread props and returns not applicable if none of those overlays exist.",
+    "bad": "<template>\n  <UModal v-model:open=\"isOpen\">\n    <template #body>\n      <p>Are you sure you want to continue?</p>\n    </template>\n  </UModal>\n</template>",
+    "good": "<template>\n  <UModal v-model:open=\"isOpen\" title=\"Confirm action\">\n    <template #body>\n      <p>Are you sure you want to continue?</p>\n    </template>\n  </UModal>\n</template>"
+  },
+  "PRODUCTION_001": {
+    "why": "Leftover debug console calls clutter browser developer tools, risk leaking internal state or user data, and add noise in production. Intentional warnings or errors should use console.warn, console.error, or a dedicated logger.",
+    "detects": "Scans script blocks in production Vue, TypeScript, and JavaScript files for console.log, console.debug, console.trace, console.dir, and console.table calls. Exempts console.warn/console.error and non-production files (tests, stories, scripts, and *.config.*).",
+    "bad": "async function loadUser(id: string) {\n  const user = await $fetch(`/api/users/${id}`)\n  console.log('Loaded user:', user)\n  return user\n}",
+    "good": "async function loadUser(id: string) {\n  const user = await $fetch(`/api/users/${id}`)\n  return user\n}"
+  },
+  "PRODUCTION_002": {
+    "why": "Hardcoding full HTTP or HTTPS API URLs inside fetch calls breaks portability across local, staging, and production environments. Moving base URLs into Nuxt runtimeConfig or Vite environment variables keeps deployments configurable without code changes.",
+    "detects": "Scans production scripts for HTTP/HTTPS string or template literals passed as the first argument to fetch/HTTP clients (fetch, $fetch, ofetch, useFetch, axios, ky, got, etc.) or assigned to baseURL/baseUrl/apiBase/apiUrl/apiURL/endpoint properties. Exempts non-production files, nuxt/vite/app config files, and allowed public CDN/schema domains (such as fonts.googleapis.com, cdn.jsdelivr.net, github.com, w3.org, and api.iconify.design).",
+    "bad": "const { data } = await useFetch('https://api.example.com/v1/posts')",
+    "good": "const config = useRuntimeConfig()\nconst { data } = await useFetch(`${config.public.apiBase}/v1/posts`)"
+  },
+  "PRODUCTION_003": {
+    "why": "Users visit applications from phones, tablets, and desktop displays of varying widths. Without responsive breakpoints or media queries, multi-column grids and fixed layouts overflow or require horizontal scrolling on smaller screens.",
+    "detects": "Checks all Vue file contents for Tailwind breakpoint prefixes (sm:, md:, lg:, xl:, 2xl:), @media/@container/@screen CSS rules, or useBreakpoints/useMediaQuery calls. Returns not applicable if the project has no Vue files.",
+    "bad": "<template>\n  <div class=\"grid grid-cols-3 gap-6\">\n    <UCard v-for=\"plan in plans\" :key=\"plan.id\" />\n  </div>\n</template>",
+    "good": "<template>\n  <div class=\"grid grid-cols-1 gap-6 md:grid-cols-3\">\n    <UCard v-for=\"plan in plans\" :key=\"plan.id\" />\n  </div>\n</template>"
+  },
+  "PRODUCTION_004": {
+    "why": "Raw <img> elements serve unoptimized assets that inflate payload sizes and degrade Core Web Vitals like Largest Contentful Paint. Using <NuxtImg> or <NuxtPicture> from @nuxt/image enables automatic resizing, modern formats, and lazy loading.",
+    "detects": "In Nuxt projects, flags raw <img> tags found in Vue templates. Skipped (not applicable) on Vue SPAs or when no <img> tags are present.",
+    "bad": "<template>\n  <img src=\"/images/banner.jpg\" alt=\"Product banner\" class=\"w-full\" />\n</template>",
+    "good": "<template>\n  <NuxtImg src=\"/images/banner.jpg\" alt=\"Product banner\" class=\"w-full\" />\n</template>"
+  },
+  "PRODUCTION_005": {
+    "why": "Static style=\"...\" attributes bypass Tailwind utilities and Nuxt UI theme tokens, often breaking dark mode and responsive adjustments. Using utility classes or the component ui prop keeps styling maintainable and theme-aware.",
+    "detects": "Scans Vue templates for elements with a static style=\"...\" attribute whose declarations are not solely CSS custom properties (--*). Exempts dynamic :style bindings and static style attributes containing only --* custom properties; returns not applicable if no parsed Vue templates exist.",
+    "bad": "<template>\n  <UCard style=\"background-color: #ffffff; padding: 24px;\">\n    <p>Dashboard summary</p>\n  </UCard>\n</template>",
+    "good": "<template>\n  <UCard class=\"bg-default p-6\">\n    <p>Dashboard summary</p>\n  </UCard>\n</template>"
+  },
+  "PRODUCTION_006": {
+    "why": "Nuxt UI v3 and v4 map component color props to semantic aliases (primary, secondary, success, info, warning, error, neutral) rather than raw Tailwind palette names. Using raw color names like red or green breaks theme alignment and design token overrides.",
+    "detects": "Checks Nuxt UI components (U* / u-*) with a static color prop and flags raw Tailwind color names defined in RAW_COLOR_MAP (such as red, green, yellow, blue, gray, indigo, etc.). Exempts dynamic :color bindings and unmapped values; returns not applicable if no static color props exist on Nuxt UI components.",
+    "bad": "<template>\n  <UButton color=\"red\" label=\"Delete\" />\n  <UBadge color=\"green\" label=\"Active\" />\n</template>",
+    "good": "<template>\n  <UButton color=\"error\" label=\"Delete\" />\n  <UBadge color=\"success\" label=\"Active\" />\n</template>"
+  }
+}
