@@ -6,7 +6,10 @@ This document outlines architectural decisions, design patterns, testing strateg
 
 ## 🏗️ Architecture & Project Structure
 
-- **`src/cli.ts`**: Command-line entry point (`cac` parser, `@clack/prompts` UI, `.scanrc.json` config loader).
+- **`src/cli.ts`**: Command-line entry point (`cac` parser, `@clack/prompts` UI). `nuxt-ui-scan mcp` starts the MCP server.
+- **`src/core/config.ts`**: `.scanrc.json` / `nuxt-ui-scan.config.json` loader shared by the CLI and the MCP server.
+- **`src/mcp/server.ts`**: MCP server (stdio) with `scan_project`, `fix_project`, `list_rules`, `explain_rule`. Nothing may write to stdout here except the transport; log to stderr.
+- **`src/rules/notes.json`**: Per-rule `why` / `detects` / `bad` / `good` docs. Every rule needs an entry (enforced by `tests/mcp.test.ts`); it feeds `explain_rule`, `--prompt` docs links, the docs site, `llms.txt` and the per-rule `.md` pages.
 - **`src/core/context.ts`**: Scans workspace files and performs **framework auto-detection** (`nuxt` vs `vue-spa`).
 - **`src/core/runner.ts`**: Runs active audit rules, filters out framework-incompatible rules and ignored rule IDs.
 - **`src/core/scoring.ts`**: Normalizes scores across 6 categories (Foundation, Forms, Interaction, States, Accessibility, Production).
@@ -41,6 +44,14 @@ This document outlines architectural decisions, design patterns, testing strateg
   ```
 
 ---
+
+## 🤖 Agent Distribution
+
+- **MCP Registry**: `package.json#mcpName` must equal `server.json#name` (`io.github.cnkbekir/nuxt-ui-scan`). The `publish-mcp-registry` job in `publish.yml` syncs the version and publishes after npm; `ci.yml` validates `server.json` on every PR. Keep `server.json#description` ≤ 100 chars.
+- **Claude Code plugin**: lives in `plugin/` (not the repo root: a top-level `bin/` would be put on PATH and blocks claude.ai/Cowork installs). Marketplace manifest is `.claude-plugin/marketplace.json` (source `./plugin`); MCP server in `plugin/.mcp.json`. `plugin/skills/` is a copy of `skills/`: after editing the skill run `pnpm sync:plugin` (CI checks it). Validate with `claude plugin validate plugin --strict` and `claude plugin validate .`.
+- **Skill**: `skills/nuxt-ui-scan/SKILL.md` is installable with `npx skills add cnkbekir/nuxt-ui-scan`.
+- **LLM docs**: `docs/scripts/export-rules.mjs` generates `llms.txt`, `llms-full.txt` and `rules/<slug>.md` from `dist/`.
+- **Context7**: `context7.json` limits indexing to the README, docs pages, skill and rule notes.
 
 ## 🚀 Releasing & CI/CD Workflows
 

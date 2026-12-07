@@ -1,0 +1,28 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.cnkbekir/nuxt-ui-scan",
+  "title": "nuxt-ui-scan",
+  "description": "Audit Nuxt UI & Vue apps: a11y, forms, loading states, safe auto-fixes, 0-100 UI/UX score.",
+  "repository": {
+    "url": "https://github.com/cnkbekir/nuxt-ui-scan",
+    "source": "github"
+  },
+  "websiteUrl": "https://cnkbekir.github.io/nuxt-ui-scan/",
+  "version": "0.5.1",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "nuxt-ui-scan",
+      "version": "0.5.1",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ]
+    }
+  ]
+}

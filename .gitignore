@@ -42,3 +42,7 @@ docs/app/data/rules.json
 docs/public/sitemap.xml
 docs/public/robots.txt
 docs/dist
+docs/app/data/rule-notes.json
+docs/public/llms.txt
+docs/public/llms-full.txt
+docs/public/rules/

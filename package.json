@@ -1,7 +1,8 @@
 {
   "name": "nuxt-ui-scan",
   "version": "0.5.1",
-  "description": "UI/UX audit CLI for Nuxt UI & Vue: scores your app 0-100, finds accessibility, form and state issues, and generates AI fix prompts",
+  "mcpName": "io.github.cnkbekir/nuxt-ui-scan",
+  "description": "UI/UX audit CLI and MCP server for Nuxt UI & Vue: scores your app 0-100, finds accessibility, form and state issues, applies safe fixes and generates AI fix prompts",
   "type": "module",
   "license": "MIT",
   "author": "Bekir Çankaya <cnkbekir@gmail.com>",
@@ -32,7 +33,13 @@
     "ui-audit",
     "code-quality",
     "developer-tools",
-    "ai-agents"
+    "ai-agents",
+    "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "claude-code",
+    "cursor",
+    "agent-skills"
   ],
   "bin": {
     "nuxt-ui-scan": "bin/nuxt-ui-scan.js"
@@ -60,17 +67,21 @@
     "dev": "tsup --watch",
     "test": "vitest run",
     "test:watch": "vitest",
-    "prepublishOnly": "pnpm build"
+    "prepublishOnly": "pnpm build",
+    "sync:plugin": "node scripts/sync-plugin.mjs",
+    "version": "node scripts/sync-plugin.mjs && git add plugin"
   },
   "dependencies": {
     "@babel/parser": "^7.29.8",
     "@babel/types": "^7.29.8",
     "@clack/prompts": "^0.10.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@vue/compiler-dom": "^3.5.41",
     "@vue/compiler-sfc": "^3.5.13",
     "cac": "^6.7.14",
     "fast-glob": "^3.3.3",
-    "picocolors": "^1.1.1"
+    "picocolors": "^1.1.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

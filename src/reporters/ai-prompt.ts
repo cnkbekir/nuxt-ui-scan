@@ -1,6 +1,7 @@
 import path from 'node:path';
 import type { AuditSummary } from '../types/result.js';
 import type { Rule, RuleResult } from '../types/rule.js';
+import { ruleDocsUrl, ruleNotes } from '../rules/notes.js';
 
 export function generateAIPrompt(summary: AuditSummary, rules: Rule[]): string {
   const ruleById = new Map(rules.map((r) => [r.id, r]));
@@ -45,6 +46,7 @@ function renderSection(r: RuleResult, rule: Rule | undefined, rel: (f: string) =
   const out: string[] = [];
   out.push(`### ${r.ruleId} — ${rule?.name ?? r.ruleId}`);
   if (rule?.description) out.push('', rule.description);
+  if (ruleNotes[r.ruleId]) out.push(`Docs: ${ruleDocsUrl(r.ruleId)}`);
   out.push('');
   for (const v of r.violations) {
     const loc = v.line ? `:${v.line}` : '';

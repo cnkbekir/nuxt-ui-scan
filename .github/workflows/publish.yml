@@ -42,6 +42,46 @@ jobs:
       - name: Publish to NPM
         run: npm publish --provenance --access public
 
+  # List the MCP server in the official registry (https://registry.modelcontextprotocol.io).
+  # The registry checks that the npm package's "mcpName" matches server.json, so this runs after npm publish.
+  publish-mcp-registry:
+    needs: publish
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.1
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Sync server.json version with package.json
+        run: |
+          VERSION=$(node -p 'require("./package.json").version')
+          jq --arg v "$VERSION" '.version = $v | .packages[0].version = $v' server.json > server.tmp && mv server.tmp server.json
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Download and verify mcp-publisher
+        run: .github/scripts/install-mcp-publisher.sh
+
+      - name: Wait for the npm version to be visible
+        run: |
+          VERSION=$(node -p 'require("./package.json").version')
+          for i in $(seq 1 30); do
+            [ "$(npm view "nuxt-ui-scan@$VERSION" mcpName 2>/dev/null)" = "io.github.cnkbekir/nuxt-ui-scan" ] && exit 0
+            sleep 10
+          done
+          echo "nuxt-ui-scan@$VERSION not visible on npm yet" && exit 1
+
+      - name: Publish to MCP Registry
+        run: |
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
+
   # Keep the moving major tag (v0, v1, …) on the latest release so `uses: cnkbekir/nuxt-ui-scan@v0` picks it up.
   update-major-tag:
     needs: publish

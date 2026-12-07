@@ -1,0 +1,27 @@
+{
+  "name": "nuxt-ui-scan",
+  "version": "0.5.1",
+  "description": "Audit Nuxt UI and Vue apps for UI/UX, accessibility, forms, loading states and production issues. Adds an MCP server (scan, safe auto-fix, rule docs) and a skill that tells the agent when to run it.",
+  "author": {
+    "name": "Bekir Çankaya",
+    "url": "https://github.com/cnkbekir"
+  },
+  "homepage": "https://cnkbekir.github.io/nuxt-ui-scan/",
+  "repository": "https://github.com/cnkbekir/nuxt-ui-scan",
+  "license": "MIT",
+  "keywords": [
+    "nuxt",
+    "nuxt-ui",
+    "vue",
+    "accessibility",
+    "ui-audit",
+    "linter",
+    "mcp"
+  ],
+  "icon": "./.claude-plugin/icon.png",
+  "network": {
+    "hosts": [
+      "registry.npmjs.org"
+    ]
+  }
+}
