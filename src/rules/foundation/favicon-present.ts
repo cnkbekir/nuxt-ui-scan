@@ -18,7 +18,7 @@ export const faviconPresentRule: Rule = {
     if (inPublic) return pass(ID);
 
     const linked = ctx.files.some(
-      (f) => (f.kind === 'html' || f.kind === 'script' || f.kind === 'vue') && ICON_LINK.test(f.content)
+      (f) => (f.kind === 'html' || f.kind === 'script' || f.kind === 'vue' || f.relativePath.endsWith('.blade.php')) && ICON_LINK.test(f.content)
     );
     if (linked) return pass(ID);
 

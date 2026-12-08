@@ -44,6 +44,12 @@ export function nodeViolation(
   };
 }
 
+/** Laravel/Rails + Inertia: the server routes requests and renders the HTML shell. */
+export function isInertiaApp(ctx: { packageJson?: Record<string, any> }): boolean {
+  const deps = { ...(ctx.packageJson?.dependencies ?? {}), ...(ctx.packageJson?.devDependencies ?? {}) };
+  return Boolean(deps['@inertiajs/vue3'] || deps['@inertiajs/inertia-vue3']);
+}
+
 export function projectViolation(filePath: string, evidence: string, fixSuggestion: string): RuleViolation {
   return { filePath, evidence, fixSuggestion };
 }

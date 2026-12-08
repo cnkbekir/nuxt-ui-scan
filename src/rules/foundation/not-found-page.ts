@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult } from '../../types/rule.js';
-import { pass, projectViolation, result } from '../helpers.js';
+import { isInertiaApp, notApplicable, pass, projectViolation, result } from '../helpers.js';
 import { findErrorPage } from './error-boundary.js';
 
 const ID = 'FOUNDATION_005';
@@ -15,6 +15,8 @@ export const notFoundPageRule: Rule = {
   weight: 8,
   description: 'Unknown routes must render a helpful 404: error.vue / a catch-all page (Nuxt) or a router catch-all route (SPA).',
   check: (ctx: AuditContext): RuleResult => {
+    // Unknown URLs never reach the client router: the server (Laravel, Rails) answers them.
+    if (!ctx.isNuxt && isInertiaApp(ctx)) return notApplicable(ID);
     const catchAllPage = ctx.vueFiles.some((f) => /(^|\/)pages\/(.*\/)?\[\.\.\.[^\]]*\]\.vue$/.test(f.relativePath));
     if (catchAllPage) return pass(ID);
 

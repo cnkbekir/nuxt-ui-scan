@@ -70,6 +70,21 @@ export function formFieldHasLabel(field: ElementNode): boolean {
  * Whether a form control has an accessible name from its own props,
  * an enclosing labeled <UFormField>, a wrapping <label>, or <label for="id">.
  */
+/**
+ * Project or library field wrappers that render the <label> themselves: <input-wrapper>, <FormField>,
+ * <el-form-item label>, <n-form-item>, <a-form-item>. Matched by name, and only when a label is passed in.
+ */
+const FIELD_WRAPPER = /^(?!U[A-Z])[\w-]*(input|form|field)[\w-]*?(wrapper|field|item|group|control)$/i;
+
+function labeledFieldWrapper(ancestors: ElementNode[]): boolean {
+  for (let i = ancestors.length - 1; i >= 0; i--) {
+    const a = ancestors[i];
+    if (!FIELD_WRAPPER.test(a.tag) || /^(input|select|textarea|fieldset)$/.test(a.tag)) continue;
+    return hasProp(a, 'label') || hasSlot(a, 'label') || hasSpreadProps(a);
+  }
+  return false;
+}
+
 export function hasAccessibleLabel(el: ElementNode, ancestors: ElementNode[], labelIds: Set<string>): boolean {
   if (hasSpreadProps(el)) return true;
   if (hasProp(el, 'aria-label', 'aria-labelledby')) return true;
@@ -80,5 +95,6 @@ export function hasAccessibleLabel(el: ElementNode, ancestors: ElementNode[], la
   const id = idKey(el, 'id');
   if (id && labelIds.has(id)) return true;
   const field = nearestFormField(ancestors);
-  return Boolean(field && formFieldHasLabel(field));
+  if (field) return formFieldHasLabel(field);
+  return labeledFieldWrapper(ancestors);
 }

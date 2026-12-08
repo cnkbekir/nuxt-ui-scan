@@ -213,6 +213,26 @@ describe('A11Y_006 CSS focus styles', () => {
   });
 });
 
+describe('A11Y_006 focus-visible removal', () => {
+  it('does not treat focus-visible:outline-none as a replacement indicator', async () => {
+    const r = await runTemplate(focusVisiblePresentRule, '<button class="outline-none focus-visible:outline-none">x</button>');
+    expect(r.passed).toBe(false);
+  });
+
+  it('accepts a group parent whose child draws the ring with group-focus-visible:', async () => {
+    const tpl = '<button class="group flex focus-visible:outline-none"><span class="rounded group-focus-visible:ring-2 group-focus-visible:ring-primary" /></button>';
+    expect((await runTemplate(focusVisiblePresentRule, tpl)).passed).toBe(true);
+    const noDraw = '<button class="group focus-visible:outline-none"><span class="group-hover:ring-2" /></button>';
+    expect((await runTemplate(focusVisiblePresentRule, noDraw)).passed).toBe(false);
+  });
+
+  it('still accepts real focus-visible / focus styles', async () => {
+    for (const cls of ['outline-none focus-visible:ring-2', 'focus:outline-none focus:ring-2', 'outline-none focus-visible:outline-2', 'focus:outline-none focus-within:bg-muted']) {
+      expect((await runTemplate(focusVisiblePresentRule, `<button class="${cls}">x</button>`)).passed, cls).toBe(true);
+    }
+  });
+});
+
 describe('A11Y_006 state variants', () => {
   it('ignores outline removal under other states (peer-focus:, hover:, group-focus:)', async () => {
     const r = await runTemplate(focusVisiblePresentRule, '<div class="peer-focus:outline-none hover:outline-0 group-focus:outline-hidden" />');

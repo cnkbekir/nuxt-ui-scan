@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult } from '../../types/rule.js';
-import { pass, projectViolation, result, rootComponentPath } from '../helpers.js';
+import { isInertiaApp, pass, projectViolation, result, rootComponentPath } from '../helpers.js';
 
 const ID = 'FOUNDATION_006';
 
@@ -21,8 +21,16 @@ export const metadataConfiguredRule: Rule = {
     const nuxtConfig = ctx.tsFiles.find((f) => /^nuxt\.config\./.test(f.relativePath));
     if (nuxtConfig && /head\s*:\s*\{[\s\S]*?title\s*:/.test(nuxtConfig.content)) return pass(ID);
 
-    const indexHtml = ctx.files.find((f) => f.relativePath === 'index.html');
-    if (indexHtml && /<title>\s*[^<\s][^<]*<\/title>/i.test(indexHtml.content)) return pass(ID, 'medium');
+    // index.html, other Vite page entries, or a Blade layout (Laravel + Inertia).
+    const shells = ctx.files.filter((f) => f.kind === 'html' || f.relativePath.endsWith('.blade.php'));
+    if (shells.some((f) => /<title\b[^>]*>\s*[^<\s][^<]*<\/title>/i.test(f.content))) return pass(ID, 'medium');
+
+    if (isInertiaApp(ctx)) {
+      const inertiaTitle =
+        ctx.vueFiles.some((f) => /<Head\b/.test(f.template ?? '')) ||
+        ctx.tsFiles.some((f) => /createInertiaApp\s*\(\s*\{[\s\S]*?\btitle\s*:/.test(f.content));
+      if (inertiaTitle) return pass(ID);
+    }
 
     return result(ID, [
       projectViolation(

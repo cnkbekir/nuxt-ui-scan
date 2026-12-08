@@ -63,6 +63,20 @@ describe('FORMS_002 validation errors displayed', () => {
   });
 });
 
+describe('FORMS_006 field wrappers', () => {
+  it('accepts controls inside a project or library field wrapper that receives a label', async () => {
+    const tpl = `<input-wrapper v-bind="wrapperProps"><template #label><slot name="label" /></template><textarea :id="id" :placeholder="placeholder" /></input-wrapper>
+<el-form-item label="Name"><el-input v-model="name" placeholder="Jane" /></el-form-item>
+<FormField label="City"><input v-model="city" placeholder="Paris" /></FormField>`;
+    expect((await runTemplate(placeholderNotLabelRule, tpl)).passed).toBe(true);
+  });
+
+  it('still flags wrappers without a label and look-alike names', async () => {
+    const tpl = '<input-wrapper><input v-model="a" placeholder="A" /></input-wrapper><SearchInput label="x"><input v-model="b" placeholder="B" /></SearchInput>';
+    expect((await runTemplate(placeholderNotLabelRule, tpl)).violations).toHaveLength(2);
+  });
+});
+
 describe('FORMS_003 slug fields', () => {
   it('does not ask for type="url" on slug / path fields', async () => {
     const r = await runTemplate(inputTypesPresentRule, '<UInput v-model="customSlug" placeholder="my-form-url" /><UInput v-model="urlPath" />');
