@@ -25,7 +25,7 @@ The app root must be wrapped in `<UApp>`; toasts, tooltips, modals and global co
 
 #### What it detects
 
-Checks all parsed Vue templates for a `<UApp>` component; returns not applicable if the project contains no Vue files.
+Checks all parsed Vue templates for a `<UApp>` component; returns not applicable if the project contains no Vue files. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.
 
 #### Flagged
 
@@ -63,7 +63,7 @@ Unhandled runtime or route errors leave users stuck on a blank screen or an unbr
 
 #### What it detects
 
-In Nuxt projects, checks for error.vue (including app/error.vue or src/error.vue) or `<NuxtErrorBoundary>` in templates; in Vue SPAs, checks scripts for app.config.errorHandler =, onErrorCaptured(), or errorCaptured().
+In Nuxt projects, checks for error.vue (including app/error.vue or src/error.vue) or `<NuxtErrorBoundary>` in templates; in Vue SPAs, checks scripts for app.config.errorHandler =, onErrorCaptured(), or errorCaptured(). Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.
 
 #### Flagged
 
@@ -103,7 +103,7 @@ Installing @nuxt/ui alone is not enough because components, auto-imports, and th
 
 #### What it detects
 
-Checks package.json for @nuxt/ui or @nuxt/ui-pro, then verifies it is listed in nuxt.config.* (for Nuxt) or registered via @nuxt/ui/vite in vite.config.* (for Vue SPAs). Returns not applicable without package.json and passes with lower confidence if no config file is found.
+Checks package.json for @nuxt/ui or @nuxt/ui-pro, then verifies it is listed in nuxt.config.* (for Nuxt) or registered via @nuxt/ui/vite in vite.config.* (for Vue SPAs). Returns not applicable without package.json and passes with lower confidence if no config file is found. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.
 
 #### Flagged
 
@@ -138,7 +138,7 @@ A favicon helps users identify your application quickly across browser tabs, boo
 
 #### What it detects
 
-Checks for a favicon file under public/ (public/favicon.* or public/*.ico) or a rel="icon", rel="shortcut icon", or rel="apple-touch-icon" link in HTML, script, or Vue files.
+Checks for a favicon file under public/ (public/favicon.* or public/*.ico) or a rel="icon", rel="shortcut icon", or rel="apple-touch-icon" link in HTML, script, or Vue files. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.
 
 #### Flagged
 
@@ -172,7 +172,7 @@ Visiting a broken or mistyped URL without a 404 handler leaves users staring at 
 
 #### What it detects
 
-Checks for a catch-all page matching pages/[...slug].vue; in Nuxt it also accepts error.vue, and in Vue SPAs it checks scripts for a router catch-all route (:pathMatch(.*), :catchAll(.*), path: '*', or :`<name>`(.*)*).
+Checks for a catch-all page matching pages/[...slug].vue; in Nuxt it also accepts error.vue, and in Vue SPAs it checks scripts for a router catch-all route (:pathMatch(.*), :catchAll(.*), path: '*', or :`<name>`(.*)*). Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.
 
 #### Flagged
 
@@ -209,7 +209,7 @@ Descriptive page titles and meta descriptions improve search engine indexing, so
 
 #### What it detects
 
-Checks scripts for useHead(), useSeoMeta(), useServerSeoMeta(), or useServerHead(), nuxt.config.* for app.head.title, or index.html for a non-empty `<title>` element.
+Checks scripts for useHead(), useSeoMeta(), useServerSeoMeta(), or useServerHead(), nuxt.config.* for app.head.title, or index.html for a non-empty `<title>` element. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.
 
 #### Flagged
 
@@ -288,7 +288,7 @@ In Nuxt UI v3 and v4, Tailwind CSS v4 and component theme tokens are loaded thro
 
 #### What it detects
 
-Checks project CSS files for @import "@nuxt/ui" (or @nuxt/ui-pro and subpath imports). Exempts projects without package.json, Nuxt UI v2, projects with no CSS files, and nuxt.config.* files with css: false.
+Checks project CSS files for @import "@nuxt/ui" (or @nuxt/ui-pro and subpath imports). Exempts projects without package.json, Nuxt UI v2, projects with no CSS files, and nuxt.config.* files with css: false. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.
 
 #### Flagged
 
@@ -321,7 +321,7 @@ Validating form inputs before submission prevents invalid data from reaching you
 
 #### What it detects
 
-Checks every `<UForm>` element in templates for a :schema or :validate prop. Exempts `<UForm>` elements using v-bind spread props, and returns not applicable if no `<UForm>` exists.
+Checks every `<UForm>` element in templates for a :schema or :validate prop. Exempts `<UForm>` elements using v-bind spread props, forms whose component maps server errors with setErrors() (e.g. Laravel 422 responses), forms that are never submitted (no @submit and no submit control such as type="submit", a bound :type or a plain `<button>` without @click; e.g. live settings panels), and returns not applicable if no `<UForm>` exists.
 
 #### Flagged
 
@@ -405,7 +405,7 @@ Semantic input types ensure mobile devices show the right virtual keyboard, brow
 
 #### What it detects
 
-Checks `<UInput>` and `<input>` elements defaulting to type="text" whose v-model, name, id, autocomplete, placeholder, or parent `<UFormField>` name/label matches password, email, phone/tel, or URL patterns. Exempts v-bind spread props, bound :type, tabindex="-1", search/filter terms or search icons, non-HTTP URL schemes, and non-password fields with a matching static inputmode (email, tel, url).
+Checks `<UInput>` and `<input>` elements defaulting to type="text" whose v-model, name, id, autocomplete, placeholder, or parent `<UFormField>` name/label matches password, email, phone/tel, or URL patterns. Exempts v-bind spread props, bound :type, tabindex="-1", search/filter terms or search icons, non-HTTP URL schemes, slug / path / handle fields by v-model, name or id (part of a URL, not a URL), and non-password fields with a matching static inputmode (email, tel, url).
 
 #### Flagged
 
@@ -788,7 +788,7 @@ Lazy or non-awaited data fetches render the template immediately before data arr
 
 #### What it detects
 
-Finds variable-assigned useFetch, useAsyncData, useLazyFetch, useLazyAsyncData, or useQuery calls in production files that are lazy (useLazy*, lazy: true, or server: false) or not awaited, and flags those never reading pending, status, asyncStatus, isLoading, isPending, or isFetching. Exempts rest-destructured or escaped bindings, non-production files, and fetches whose destructured data only feeds an on-demand `<UContentSearch>`/`<UDashboardSearch>` (or Lazy*) modal; returns not applicable if no matching calls exist.
+Finds variable-assigned useFetch, useAsyncData, useLazyFetch, useLazyAsyncData, or useQuery calls in production files that are lazy (useLazy*, lazy: true, or server: false) or not awaited, and flags those never reading pending, status, asyncStatus, isLoading, isPending, or isFetching. Exempts rest-destructured or escaped bindings, non-production files, fetches whose data is only passed on with provide(), and fetches whose destructured data only feeds an on-demand `<UContentSearch>`/`<UDashboardSearch>` (or Lazy*) modal; returns not applicable if no matching calls exist.
 
 #### Flagged
 
@@ -827,7 +827,7 @@ Network requests inevitably fail at times due to timeouts, outages, or permissio
 
 #### What it detects
 
-Checks variable-assigned useFetch, useAsyncData, useLazyFetch, useLazyAsyncData, and useQuery calls in production files that never read error or isError. Exempts error.vue, files using `<NuxtErrorBoundary>`, useQuery with an onError option or global QueryCache/PiniaColada/PiniaColadaQueryHooks onError handler, !data.value guards calling createError()/showError(), templates with a data-guarded v-if and `<UError>`/`<UAlert color="error">`, useAsyncData/useLazyAsyncData handlers that only call queryCollection* or compute in memory without await or I/O calls, rest-destructured or escaped bindings, and non-production files.
+Checks variable-assigned useFetch, useAsyncData, useLazyFetch, useLazyAsyncData, and useQuery calls in production files that never read error or isError. Exempts error.vue, files using `<NuxtErrorBoundary>`, useQuery with an onError option or global QueryCache/PiniaColada/PiniaColadaQueryHooks onError handler, !data.value guards calling createError()/showError(), templates with a data-guarded v-if and `<UError>`/`<UAlert color="error">`, useAsyncData/useLazyAsyncData handlers that only call or await queryCollection*/queryContent chains or compute in memory without I/O calls, handlers that catch their own errors (every returned promise ends in .catch(), or the awaited work sits in a try whose catch does not rethrow), rest-destructured or escaped bindings, and non-production files.
 
 #### Flagged
 
@@ -905,7 +905,7 @@ Buttons that trigger asynchronous actions without a pending indicator encourage 
 
 #### What it detects
 
-Checks `<UButton>` elements with async @click handlers and `<UButton type="submit">` elements inside `<UForm>` with async @submit handlers (ignoring named async functions whose block body neither awaits nor returns a value). Exempts buttons (or parent `<UForm>` for submit buttons) with loading, loading-auto, bound :disabled, or a bound prop referencing a pending flag; returns not applicable if no async button candidates exist.
+Checks `<UButton>` elements with async @click handlers and `<UButton type="submit">` elements inside `<UForm>` with async @submit handlers (ignoring named async functions whose block body neither awaits nor returns a value, or only awaits nextTick(), an overlay answer such as modal.result / instance.result, or a clipboard write via clipboard.* or useClipboard's copy()). Exempts buttons (or parent `<UForm>` for submit buttons) with loading, loading-auto, bound :disabled, or a bound prop referencing a pending flag; returns not applicable if no async button candidates exist.
 
 #### Flagged
 
@@ -1050,7 +1050,7 @@ Form controls require a programmatic label so screen reader and voice-control us
 
 #### What it detects
 
-Checks form controls without a placeholder prop (placeholder-only controls are reported by FORMS_006) and flags those lacking an accessible label. Exempts v-bind spread props, aria-label/aria-labelledby, wrapping or for/:for-linked `<label>` (matching static id or bound :id), labeled parent `<UFormField>`/`<UFormGroup>`, toggle label/legend props or slots, and hidden/non-labelable native inputs.
+Checks form controls without a placeholder prop (placeholder-only controls are reported by FORMS_006) and flags those lacking an accessible label. Exempts v-bind spread props, aria-label/aria-labelledby, wrapping or for/:for-linked `<label>` (or `<ULabel>`/`<Label>` component) (matching static id or bound :id), labeled parent `<UFormField>`/`<UFormGroup>`, toggle label/legend props or slots, and hidden/non-labelable native inputs.
 
 #### Flagged
 
@@ -1086,7 +1086,7 @@ Screen reader users commonly skim and navigate pages by jumping across heading l
 
 #### What it detects
 
-Checks `<h1>` through `<h6>` elements in document order within each Vue template and flags any heading whose level increases by more than one step over the preceding heading. Returns not applicable if no `<h1>`–`<h6>` tags exist.
+Checks `<h1>` through `<h6>` elements in document order within each Vue template and flags any heading whose level increases by more than one step over the preceding heading that can render at the same time (headings in other branches of the same v-if / v-else-if / v-else chain are not compared). Returns not applicable if no `<h1>`–`<h6>` tags exist.
 
 #### Flagged
 
@@ -1163,7 +1163,7 @@ Removing focus outlines with outline-none or outline-0 without a replacement lea
 
 #### What it detects
 
-Checks elements whose class or :ui prop contains outline-none, outline-0, or outline-hidden without a replacement focus class (such as focus-visible:, focus:ring, focus:border, focus:shadow, focus-within:, focus:bg-, focus:underline, or non-hidden focus:outline-*). Exempts elements with tabindex="-1" or inside an ancestor using focus-within:, has-focus:, has-focus-visible:, or has-[*:focus*]:, and returns not applicable if there are no parsed Vue templates.
+Checks elements whose class or :ui prop contains outline-none, outline-0, or outline-hidden (bare or under focus:, focus-visible:, breakpoint or dark: variants; peer-*, group-*, hover: and other state variants are ignored) without a replacement focus class (such as focus-visible:, focus:ring, focus:border, focus:shadow, focus-within:, focus:bg-, focus:underline, or non-hidden focus:outline-*). Exempts elements with tabindex="-1", elements whose static class gets a visible :focus / :focus-visible style (outline, box-shadow, border, background or text-decoration other than none/0) from a stylesheet, a non-scoped `<style>` block, or the component's own scoped `<style>` (only the class on the compound carrying :focus counts), the decorative indicator slot in :ui, or inside an ancestor using focus-within:, has-focus:, has-focus-visible:, or has-[*:focus*]:, and returns not applicable if there are no parsed Vue templates.
 
 #### Flagged
 
@@ -1198,7 +1198,7 @@ Native buttons and `<UButton>` include keyboard focusability and Enter/Space act
 
 #### What it detects
 
-Flags static HTML tags (div, span, li, td, tr, section, svg, etc.) with a non-empty @click listener unless they have both a tabindex prop and a @keydown, @keyup, or @keypress handler. Exempts aria-hidden="true", v-html, empty @click.stop modifiers, and wrappers containing a descendant interactive element (`<a>`, `<button>`, `<input>`, `<select>`, `<textarea>`, `<slot>`, `<UButton>`, `<ULink>`, `<NuxtLink>`, `<RouterLink>`, or tabindex="0") without its own @click; returns not applicable if no parsed Vue templates exist.
+Flags static HTML tags (div, span, li, td, tr, section, svg, etc.) with a non-empty @click listener unless they have both a tabindex prop and a @keydown, @keyup, or @keypress handler. Exempts aria-hidden="true", v-html, empty @click.stop modifiers, and wrappers containing a descendant interactive element (`<a>`, `<button>`, `<input>`, `<select>`, `<textarea>`, `<slot>`, `<UButton>`, `<ULink>`, `<NuxtLink>`, `<RouterLink>`, `<UCheckbox>`, `<USwitch>`, `<URadioGroup>`, Nuxt UI inputs, or tabindex="0") without its own @click, and elements whose @click expression an enabled, focusable control in the same template also runs (an overlay next to a copy `<UButton>`, a table row with a select `<button>`); returns not applicable if no parsed Vue templates exist.
 
 #### Flagged
 
@@ -1276,7 +1276,7 @@ Leftover debug console calls clutter browser developer tools, risk leaking inter
 
 #### What it detects
 
-Scans script blocks in production Vue, TypeScript, and JavaScript files for console.log, console.debug, console.trace, console.dir, and console.table calls. Exempts console.warn/console.error and non-production files (tests, stories, scripts, and *.config.*).
+Scans script blocks in production Vue, TypeScript, and JavaScript files for console.log, console.debug, console.trace, console.dir, and console.table calls. Exempts console.warn/console.error and non-production files (tests, stories, scripts, cli/ and bin/ tools, and *.config.*).
 
 #### Flagged
 
@@ -1311,7 +1311,7 @@ Hardcoding full HTTP or HTTPS API URLs inside fetch calls breaks portability acr
 
 #### What it detects
 
-Scans production scripts for HTTP/HTTPS string or template literals passed as the first argument to fetch/HTTP clients (fetch, $fetch, ofetch, useFetch, axios, ky, got, etc.) or assigned to baseURL/baseUrl/apiBase/apiUrl/apiURL/endpoint properties. Exempts non-production files, nuxt/vite/app config files, and allowed public CDN/schema/mock-data domains (such as fonts.googleapis.com, cdn.jsdelivr.net, github.com, w3.org, api.iconify.design, jsonplaceholder.typicode.com, and dummyjson.com).
+Scans production scripts for HTTP/HTTPS string or template literals passed as the first argument to fetch/HTTP clients (fetch, $fetch, ofetch, useFetch, axios, ky, got, etc.) or assigned to baseURL/baseUrl/apiBase/apiUrl/apiURL/endpoint properties. Exempts non-production files, nuxt/vite/app config files, generated *.gen.ts clients, fixed third-party APIs in server/ and modules/ code (where only localhost and private-network hosts are flagged), and allowed public CDN/schema/mock-data domains (such as fonts.googleapis.com, cdn.jsdelivr.net, github.com, w3.org, api.iconify.design, jsonplaceholder.typicode.com, dummyjson.com, registry.npmjs.org, and the Nuxt UI templates' dashboard-template.nuxt.dev).
 
 #### Flagged
 
@@ -1340,7 +1340,7 @@ Static style="..." attributes bypass Tailwind utilities and Nuxt UI theme tokens
 
 #### What it detects
 
-Scans Vue templates for elements with a static style="..." attribute whose declarations are not solely CSS custom properties (--*) or theme-token expressions. Exempts dynamic :style bindings and static style attributes whose declarations are all --* custom properties or theme-token var(--*) expressions (e.g. gradients or color-mix() without hard-coded colors or lengths); returns not applicable if no parsed Vue templates exist.
+Scans Vue templates for elements with a static style="..." attribute whose declarations are not solely CSS custom properties (--*) or theme-token expressions. Exempts OG image templates rendered by Satori/Takumi (components/OgImage/, og-image/, og/, *.satori.vue, *.takumi.vue), dynamic :style bindings and static style attributes whose declarations are all --* custom properties or theme-token var(--*) expressions (e.g. gradients or color-mix() without hard-coded colors or lengths); returns not applicable if no parsed Vue templates exist.
 
 #### Flagged
 
@@ -1444,7 +1444,7 @@ Nuxt UI v3 and v4 map component color props to semantic aliases (primary, second
 
 #### What it detects
 
-Checks Nuxt UI components (U* / u-*) with a static color prop and flags raw Tailwind color names defined in RAW_COLOR_MAP (such as red, green, yellow, blue, gray, indigo, etc.). Exempts dynamic :color bindings and unmapped values; returns not applicable if no static color props exist on Nuxt UI components.
+Checks Nuxt UI components (U* / u-*) with a static color prop and flags raw Tailwind color names defined in RAW_COLOR_MAP (such as red, green, yellow, blue, gray, indigo, etc.). Exempts dynamic :color bindings, unmapped values, and names the project registers as its own aliases in ui.theme.colors (nuxt.config or the @nuxt/ui Vite plugin); returns not applicable if no static color props exist on Nuxt UI components.
 
 #### Flagged
 

@@ -61,7 +61,7 @@ export function rootComponentPath(files: ParsedFile[], fallback = 'app.vue'): st
 /** Test, story and tooling files should not be audited as production UI code. */
 export function isNonProductionFile(relativePath: string): boolean {
   return (
-    /(^|\/)(tests?|__tests__|e2e|cypress|playwright|scripts|\.storybook|stories)\//.test(relativePath) ||
+    /(^|\/)(tests?|__tests__|e2e|cypress|playwright|scripts|cli|bin|\.storybook|stories)\//.test(relativePath) ||
     /\.(test|spec|stories|story)\.[a-z]+$/.test(relativePath) ||
     /(^|\/)[^/]+\.config\.[a-z]+$/.test(relativePath)
   );

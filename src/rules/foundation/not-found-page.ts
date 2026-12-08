@@ -8,6 +8,7 @@ const ROUTER_CATCH_ALL = /:pathMatch\(\.\*\)|:catchAll\(\.\*\)|path\s*:\s*['"]\*
 
 export const notFoundPageRule: Rule = {
   id: ID,
+  layerProvidable: true,
   name: '404 Page',
   category: 'foundation',
   kind: 'check',

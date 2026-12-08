@@ -11,7 +11,27 @@ const STATIC_TAGS = new Set([
   'header', 'footer', 'aside', 'main', 'figure', 'svg', 'strong', 'em', 'small', 'dd', 'dt',
 ]);
 
-const INTERACTIVE_TAGS = ['a', 'button', 'input', 'select', 'textarea', 'slot', 'UButton', 'ULink', 'NuxtLink', 'RouterLink'];
+const INTERACTIVE_TAGS = [
+  'a', 'button', 'input', 'select', 'textarea', 'slot', 'UButton', 'ULink', 'NuxtLink', 'RouterLink',
+  'UCheckbox', 'UCheckboxGroup', 'USwitch', 'URadioGroup', 'UInput', 'UTextarea', 'USelect', 'USelectMenu', 'UInputMenu',
+];
+
+const normalize = (exp: string) => exp.replace(/\s+/g, '');
+
+/**
+ * @click expressions that a keyboard-reachable control in the same template also runs. A clickable row or an
+ * overlay `<div @click="copy">` next to `<UButton @click="copy">` is a mouse shortcut for an action keyboard users
+ * already have.
+ */
+function keyboardReachableActions(root: Parameters<typeof findElements>[0]): Set<string> {
+  const actions = new Set<string>();
+  for (const { el } of findElements(root, (e) => isTag(e, ...INTERACTIVE_TAGS) || (hasProp(e, 'tabindex') && hasEvent(e, 'keydown', 'keyup')))) {
+    if (getStaticProp(el, 'tabindex') === '-1' || getStaticProp(el, 'disabled') !== undefined) continue;
+    const exp = directiveExp(getEvent(el, 'click'));
+    if (exp) actions.add(normalize(exp));
+  }
+  return actions;
+}
 
 /**
  * A wrapper whose @click catches clicks bubbling from a real control inside it
@@ -44,6 +64,7 @@ export const keyboardNavAvailableRule: Rule = {
     const violations: RuleViolation[] = [];
 
     for (const file of files) {
+      const reachable = keyboardReachableActions(file.templateAst);
       const offenders = findElements(file.templateAst, (el) => {
         if (!STATIC_TAGS.has(el.tag)) return false;
         const click = getEvent(el, 'click');
@@ -51,6 +72,7 @@ export const keyboardNavAvailableRule: Rule = {
         if (getStaticProp(el, 'aria-hidden') === 'true') return false;
         if (getDirective(el, 'html')) return false; // click delegation for injected HTML links
         if (containsInteractive(el)) return false;
+        if (reachable.has(normalize(directiveExp(click)!))) return false;
         const focusable = hasProp(el, 'tabindex');
         const keyboard = hasEvent(el, 'keydown', 'keyup', 'keypress');
         return !(focusable && keyboard);

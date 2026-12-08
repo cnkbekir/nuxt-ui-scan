@@ -45,10 +45,10 @@ function idKey(el: ElementNode, name: string): string | undefined {
   return p.kind === 'static' ? `static:${p.value}` : `bound:${p.value.replace(/\s+/g, '')}`;
 }
 
-/** Collects ids referenced by `<label for="…">` / `<label :for="…">` in a template. */
+/** Collects ids referenced by `<label for="…">` / `<label :for="…">` (or a `<ULabel>` / `<Label>` component) in a template. */
 export function labelTargets(root: RootNode): Set<string> {
   const ids = new Set<string>();
-  for (const { el } of findElements(root, (e) => e.tag === 'label')) {
+  for (const { el } of findElements(root, (e) => isTag(e, 'label', 'ULabel', 'Label'))) {
     const target = idKey(el, 'for');
     if (target) ids.add(target);
   }

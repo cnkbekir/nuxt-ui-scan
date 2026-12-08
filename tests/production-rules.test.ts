@@ -28,7 +28,57 @@ describe('PRODUCTION_001 no debug console calls', () => {
   });
 });
 
+describe('OG image templates and custom theme colors', () => {
+  it('skips Satori/Takumi OG templates for inline styles', async () => {
+    const r = await run(noInlineStylesRule, {
+      'app/components/og/Card.vue': sfc('<div style="display: flex; color: #fff">x</div>'),
+      'app/components/og-image/Home.takumi.vue': sfc('<div style="display: flex">x</div>'),
+    });
+    expect(r.passed).toBe(true);
+  });
+
+  it('accepts colors registered in ui.theme.colors as semantic aliases', async () => {
+    const files = {
+      'package.json': JSON.stringify({ dependencies: { '@nuxt/ui': '^3.2.0' } }),
+      'nuxt.config.ts': "export default defineNuxtConfig({ ui: { theme: { colors: ['primary', 'gray', 'red'] } } })",
+      'app/app.vue': sfc('<UButton color="gray">A</UButton><UBadge color="red">B</UBadge><UButton color="green">C</UButton>'),
+    };
+    const r = await run(semanticUiColorRule, files);
+    expect(r.violations).toHaveLength(1);
+    expect(r.violations[0].evidence).toContain('green');
+  });
+});
+
+describe('PRODUCTION_001 file scope', () => {
+  it('ignores console output of CLI tools in cli/ and bin/', async () => {
+    const r = await run(noConsoleLogsRule, {
+      'cli/commands/stats.ts': 'console.log("12 posts")',
+      'bin/run.js': 'console.log("done")',
+    });
+    expect(r.passed).toBe(true);
+  });
+});
+
 describe('PRODUCTION_002 no hardcoded API URLs', () => {
+  it('allows fixed third-party APIs in server code but flags local hosts there', async () => {
+    const r = await run(noHardcodedUrlsRule, {
+      'server/api/stats.get.ts': 'export default defineEventHandler(() => $fetch("https://api.npm-stat.com/downloads"))',
+      'modules/catalog.ts': 'await fetch("https://api.nuxt.com/modules")',
+      'server/utils/backend.ts': 'export const get = () => $fetch("http://localhost:8000/users")',
+    });
+    expect(r.violations).toHaveLength(1);
+    expect(r.violations[0].filePath).toContain('backend.ts');
+  });
+
+  it('ignores generated clients and the Nuxt UI template mock API', async () => {
+    const r = await run(noHardcodedUrlsRule, {
+      'app/client/client.gen.ts': 'export const client = createClient({ baseUrl: "http://localhost:8080" })',
+      'app/pages/inbox.vue': sfc('<div />', 'const { data } = await useFetch("https://dashboard-template.nuxt.dev/api/mails")'),
+      'app/composables/useVersion.ts': 'export const v = () => $fetch("https://registry.npmjs.org/nuxt")',
+    });
+    expect(r.passed).toBe(true);
+  });
+
   it('flags hardcoded URLs in fetchers and baseURL options', async () => {
     const r = await run(noHardcodedUrlsRule, {
       'src/api.ts': 'fetch("https://api.example.com/users")\nconst c = { baseURL: "https://api.example.com" }',

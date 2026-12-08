@@ -20,7 +20,22 @@ const IGNORED_DOMAINS = [
   // Public mock-data APIs used by demos.
   'jsonplaceholder.typicode.com',
   'dummyjson.com',
+  // Mock API of the official Nuxt UI templates, copied into many starters.
+  'dashboard-template.nuxt.dev',
+  'registry.npmjs.org',
 ];
+
+/** Server-side code (Nitro routes, Nuxt modules) may call fixed third-party APIs; only local hosts are a problem there. */
+const SERVER_SIDE = /^(server|modules)\//;
+const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|\[::1\])$/;
+
+function hostOf(url: string): string | undefined {
+  try {
+    return new URL(url.replace(/\$\{.*$/, '')).hostname;
+  } catch {
+    return undefined;
+  }
+}
 
 const FETCHERS = /^(fetch|\$fetch|ofetch|useFetch|useLazyFetch|axios|axios\.(get|post|put|patch|delete|head|request)|ky|ky\.(get|post|put|patch|delete)|got|request|http\.(get|post|put|patch|delete)|api\.(get|post|put|patch|delete))$/;
 const BASE_URL_KEYS = new Set(['baseURL', 'baseUrl', 'apiBase', 'apiUrl', 'apiURL', 'endpoint']);
@@ -53,11 +68,16 @@ export const noHardcodedUrlsRule: Rule = {
   check: (ctx: AuditContext): RuleResult => {
     const violations: RuleViolation[] = [];
     const files = [...ctx.vueFiles, ...ctx.tsFiles].filter(
-      (f) => !isNonProductionFile(f.relativePath) && !/^(nuxt|vite|app)\.config\./.test(f.relativePath)
+      (f) =>
+        !isNonProductionFile(f.relativePath) &&
+        !/^(nuxt|vite|app)\.config\./.test(f.relativePath) &&
+        !/\.gen\.[cm]?[jt]s$/.test(f.relativePath)
     );
     const fix = 'Move the URL to runtimeConfig (useRuntimeConfig().public.apiBase) or import.meta.env.VITE_API_URL.';
 
     for (const file of files) {
+      const serverSide = SERVER_SIDE.test(file.relativePath);
+      const flags = (url: string) => !isIgnored(url) && (!serverSide || LOCAL_HOST.test(hostOf(url) ?? ''));
       for (const block of file.scripts) {
         const ast = getScriptAst(block);
         if (!ast) continue;
@@ -66,12 +86,12 @@ export const noHardcodedUrlsRule: Rule = {
             const name = calleeName(node);
             if (!name || !FETCHERS.test(name)) return;
             const url = literalUrl(node.arguments[0] as Node);
-            if (url && !isIgnored(url)) violations.push(nodeViolation(file, block, node, fix));
+            if (url && flags(url)) violations.push(nodeViolation(file, block, node, fix));
           } else if (node.type === 'ObjectProperty') {
             const key = node.key.type === 'Identifier' ? node.key.name : node.key.type === 'StringLiteral' ? node.key.value : '';
             if (!BASE_URL_KEYS.has(key)) return;
             const url = literalUrl(node.value as Node);
-            if (url && !isIgnored(url)) violations.push(nodeViolation(file, block, node, fix));
+            if (url && flags(url)) violations.push(nodeViolation(file, block, node, fix));
           }
         });
       }

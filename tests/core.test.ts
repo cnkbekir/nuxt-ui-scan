@@ -98,6 +98,38 @@ describe('framework detection', () => {
   });
 });
 
+describe('Nuxt layers', () => {
+  it('lists external layers from extends and leaves local ./ layers out', () => {
+    const c = ctx({ 'nuxt.config.ts': "export default defineNuxtConfig({ extends: ['docus', '../base', './layers/local', 'github:org/theme'] })" });
+    expect(c.nuxtLayers).toEqual(['docus', '../base', 'github:org/theme']);
+    expect(ctx({ 'nuxt.config.ts': "export default defineNuxtConfig({ extends: 'docus' })" }).nuxtLayers).toEqual(['docus']);
+    expect(ctx({ 'nuxt.config.ts': 'export default defineNuxtConfig({})' }).nuxtLayers).toEqual([]);
+    const tricky = `export default defineNuxtConfig({
+  // extends: ['docus'],
+  typescript: { tsConfig: { extends: '../tsconfig.base.json' } },
+  extends: [['./local', { meta: { name: 'staging' } }], ['@acme/theme', { install: true }]],
+})`;
+    expect(ctx({ 'nuxt.config.ts': tricky }).nuxtLayers).toEqual(['@acme/theme']);
+  });
+
+  it('does not fail app-shell checks a layer can provide, and says so', async () => {
+    const files = {
+      'package.json': JSON.stringify({ dependencies: { nuxt: '^4.0.0', docus: '^5.0.0' } }),
+      'nuxt.config.ts': "export default defineNuxtConfig({ extends: ['docus'] })",
+      'app/components/Hero.vue': sfc('<UButton aria-label="Go" icon="i-x" />'),
+    };
+    const summary = await runAudit(ctx(files));
+    const byId = Object.fromEntries(summary.results.map((r) => [r.ruleId, r]));
+    for (const id of ['FOUNDATION_001', 'FOUNDATION_002', 'FOUNDATION_003', 'FOUNDATION_005']) {
+      expect(byId[id].notApplicable, id).toBe(true);
+    }
+    expect(summary.warnings.some((w) => w.includes('docus'))).toBe(true);
+
+    const plain = await runAudit(ctx({ ...files, 'nuxt.config.ts': 'export default defineNuxtConfig({})' }));
+    expect(plain.results.find((r) => r.ruleId === 'FOUNDATION_001')!.passed).toBe(false);
+  });
+});
+
 describe('runner and scoring', () => {
   const rule = (id: string, kind: 'check' | 'suggestion', passed: boolean, category: Rule['category'] = 'forms', na = false): Rule => ({
     id,

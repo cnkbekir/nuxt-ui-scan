@@ -16,8 +16,29 @@ describe('FORMS_001 UForm validation', () => {
   });
 
   it('flags UForm without schema or validate', async () => {
-    const r = await runTemplate(uFormSchemaRule, `<UForm :state="state">${FIELD}</UForm>`);
+    const r = await runTemplate(uFormSchemaRule, `<UForm :state="state" @submit="onSubmit">${FIELD}</UForm>`);
     expect(r.violations).toHaveLength(1);
+  });
+
+  it('accepts server-side validation mapped with setErrors()', async () => {
+    const r = await runTemplate(
+      uFormSchemaRule,
+      `<UForm ref="form" :state="state" @submit="onSubmit">${FIELD}</UForm>`,
+      'async function onSubmit() { try { await api() } catch (e) { form.value?.setErrors(e.data.errors) } }'
+    );
+    expect(r.passed).toBe(true);
+  });
+
+  it('skips forms that are never submitted (live settings containers)', async () => {
+    const r = await runTemplate(uFormSchemaRule, `<UForm :state="settings">${FIELD}<button @click="reset">Reset</button></UForm>`);
+    expect(r.passed).toBe(true);
+    const withSubmit = await runTemplate(uFormSchemaRule, `<UForm :state="state">${FIELD}<UButton type="submit">Save</UButton></UForm>`);
+    expect(withSubmit.passed).toBe(false);
+    for (const button of ['<button type="submit" @click="track">Save</button>', '<UButton :type="kind">Save</UButton>']) {
+      expect((await runTemplate(uFormSchemaRule, `<UForm :state="state">${FIELD}${button}</UForm>`)).passed, button).toBe(false);
+    }
+    const commented = await runTemplate(uFormSchemaRule, `<UForm :state="s" @submit="go">${FIELD}</UForm>`, '// form.value?.setErrors(errors)');
+    expect(commented.passed).toBe(false);
   });
 
   it('accepts :validate and is n/a without forms', async () => {
@@ -39,6 +60,15 @@ describe('FORMS_002 validation errors displayed', () => {
   ])('passes: %s', async (tpl) => {
     const r = await runTemplate(formErrorHandlingRule, tpl);
     expect(r.passed).toBe(true);
+  });
+});
+
+describe('FORMS_003 slug fields', () => {
+  it('does not ask for type="url" on slug / path fields', async () => {
+    const r = await runTemplate(inputTypesPresentRule, '<UInput v-model="customSlug" placeholder="my-form-url" /><UInput v-model="urlPath" />');
+    expect(r.passed).toBe(true);
+    const full = await runTemplate(inputTypesPresentRule, '<UInput v-model="hook.url" placeholder="https://example.com/path/to/hook" /><UInput v-model="profile.website" name="website_handler" />');
+    expect(full.violations).toHaveLength(2);
   });
 });
 

@@ -32,6 +32,21 @@ export const RAW_COLOR_MAP: Record<string, string> = {
   pink: 'primary',
 };
 
+/**
+ * Color aliases the project registers itself: `ui: { theme: { colors: ['gray', 'tertiary'] } }` in nuxt.config,
+ * or the same option passed to the @nuxt/ui Vite plugin. Such a name is a semantic alias there, not a raw palette.
+ */
+function registeredColors(ctx: AuditContext): Set<string> {
+  const names = new Set<string>();
+  const configs = ctx.tsFiles.filter((f) => /^(nuxt|vite)\.config\.(ts|js|mjs|cjs|mts)$/.test(f.relativePath));
+  for (const f of configs) {
+    for (const m of f.content.matchAll(/\btheme\s*:\s*\{[^{}]*?\bcolors\s*:\s*\[([^\]]*)\]/g)) {
+      for (const c of m[1].matchAll(/(['"`])([\w-]+)\1/g)) names.add(c[2].toLowerCase());
+    }
+  }
+  return names;
+}
+
 export const semanticUiColorRule: Rule = {
   id: ID,
   name: 'Semantic Nuxt UI Color Props',
@@ -43,6 +58,7 @@ export const semanticUiColorRule: Rule = {
   check: (ctx: AuditContext): RuleResult => {
     const violations: RuleViolation[] = [];
     let staticColors = 0;
+    const custom = registeredColors(ctx);
 
     for (const file of templateFiles(ctx.vueFiles)) {
       for (const { el } of findElements(file.templateAst, (e) => /^U[A-Z]/.test(normalizeTag(e.tag)))) {
@@ -51,7 +67,7 @@ export const semanticUiColorRule: Rule = {
         staticColors++;
         const raw = (prop.value ?? '').trim().toLowerCase();
         const mapped = RAW_COLOR_MAP[raw];
-        if (!mapped) continue;
+        if (!mapped || custom.has(raw)) continue;
         violations.push(
           elementViolation(
             file,

@@ -6,6 +6,7 @@ const ID = 'FOUNDATION_006';
 
 export const metadataConfiguredRule: Rule = {
   id: ID,
+  layerProvidable: true,
   name: 'Page Metadata Configured',
   category: 'foundation',
   kind: 'check',

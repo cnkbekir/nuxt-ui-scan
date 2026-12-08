@@ -7,7 +7,7 @@ import { skipLinkPresentRule } from '../src/rules/a11y/skip-link-present.js';
 import { focusVisiblePresentRule } from '../src/rules/a11y/focus-visible-present.js';
 import { keyboardNavAvailableRule } from '../src/rules/a11y/keyboard-nav-available.js';
 import { overlayAccessibleTitleRule } from '../src/rules/a11y/overlay-accessible-title.js';
-import { runTemplate } from './helpers.js';
+import { run, runTemplate } from './helpers.js';
 
 describe('A11Y_001 icon-only buttons', () => {
   it('flags icon-only UButton without a name', async () => {
@@ -103,6 +103,29 @@ describe('A11Y_003 form control labels', () => {
   });
 });
 
+describe('A11Y_003 label components', () => {
+  it('accepts <ULabel for> / <Label for> targeting the control id', async () => {
+    const r = await runTemplate(
+      formFieldLabelingRule,
+      '<ULabel for="speed">Speed</ULabel><USlider id="speed" v-model="speed" /><Label :for="id">Name</Label><input :id="id" v-model="name" />'
+    );
+    expect(r.passed).toBe(true);
+  });
+});
+
+describe('A11Y_004 v-if branches', () => {
+  it('does not compare headings in branches that never render together', async () => {
+    const tpl = '<div v-if="user"><h1>Hi</h1><h2>Stats</h2></div><div v-else-if="loading"><h2>Loading</h2></div><div v-else><h3>Sign in</h3></div>';
+    // <h3> only follows headings in other branches; in its own branch it is the first heading.
+    expect((await runTemplate(headingHierarchyRule, tpl)).passed).toBe(true);
+  });
+
+  it('still flags a skip inside one branch', async () => {
+    const tpl = '<div v-if="user"><h1>Hi</h1><h3>Stats</h3></div><div v-else><h2>Sign in</h2></div>';
+    expect((await runTemplate(headingHierarchyRule, tpl)).violations).toHaveLength(1);
+  });
+});
+
 describe('A11Y_004 heading hierarchy', () => {
   it('flags skipped levels', async () => {
     const r = await runTemplate(headingHierarchyRule, '<h1>A</h1><h3>B</h3>');
@@ -151,6 +174,75 @@ describe('A11Y_006 focus indicator not removed', () => {
     '<button class="rounded">x</button>',
   ])('passes: %s', async (tpl) => {
     expect((await runTemplate(focusVisiblePresentRule, tpl)).passed).toBe(true);
+  });
+});
+
+describe('A11Y_006 CSS focus styles', () => {
+  it('accepts a :focus-visible rule for the element class in <style> or a stylesheet', async () => {
+    const sfcWithStyle = `<template><canvas class="globe outline-none" tabindex="0" /><button class="row outline-none">x</button></template>
+<style scoped>
+.wrap:has(.globe:focus-visible)::after { outline: 2px solid var(--ui-primary); }
+</style>`;
+    const r = await run(focusVisiblePresentRule, {
+      'app/components/Globe.vue': sfcWithStyle,
+      'app/assets/css/sidebar.css': '.row:focus-visible { box-shadow: 0 0 0 2px var(--ui-primary); }',
+    });
+    expect(r.passed).toBe(true);
+  });
+
+  it('keeps scoped styles to their component and only credits the focused compound', async () => {
+    const r = await run(focusVisiblePresentRule, {
+      'app/components/A.vue': '<template><i /></template>\n<style scoped>.row:focus-visible { box-shadow: 0 0 0 2px red; }</style>',
+      'app/components/B.vue': '<template><button class="row outline-none">x</button><div tabindex="0" class="card outline-none">y</div></template>',
+      'app/assets/main.css': '.card .btn:focus-visible { box-shadow: 0 0 0 2px red; }\n.ghost:focus { outline: none; box-shadow: none; }',
+      'app/components/C.vue': '<template><button class="ghost outline-none">z</button></template>',
+    });
+    expect(r.violations).toHaveLength(3);
+  });
+
+  it('does not count a CSS rule that only removes the outline', async () => {
+    const r = await run(focusVisiblePresentRule, {
+      'app/components/Row.vue': '<template><button class="row outline-none">x</button></template>\n<style>.row:focus { outline: none; }</style>',
+    });
+    expect(r.passed).toBe(false);
+  });
+
+  it('ignores the decorative tab indicator slot in :ui', async () => {
+    const r = await runTemplate(focusVisiblePresentRule, `<UTabs :items="items" :ui="{ indicator: 'focus:outline-none rounded' }" />`);
+    expect(r.passed).toBe(true);
+  });
+});
+
+describe('A11Y_006 state variants', () => {
+  it('ignores outline removal under other states (peer-focus:, hover:, group-focus:)', async () => {
+    const r = await runTemplate(focusVisiblePresentRule, '<div class="peer-focus:outline-none hover:outline-0 group-focus:outline-hidden" />');
+    expect(r.passed).toBe(true);
+  });
+
+  it('still flags focus:, responsive and dark variants', async () => {
+    for (const cls of ['focus:outline-none', 'md:outline-none', 'dark:focus:outline-none']) {
+      expect((await runTemplate(focusVisiblePresentRule, `<button class="${cls}">x</button>`)).passed, cls).toBe(false);
+    }
+  });
+});
+
+describe('A11Y_007 keyboard alternatives', () => {
+  it('accepts a clickable element whose action a keyboard control in the template also runs', async () => {
+    const tpl = `<UInput :model-value="value" readonly><template #trailing><UButton icon="i-copy" aria-label="Copy" @click="copyValue" /></template></UInput>
+<div class="absolute inset-0" @click="copyValue" />
+<tr @click="selectNode(step.id)"><td><button type="button" @click.stop="selectNode(step.id)">Select</button></td></tr>
+<div @click="toggle(page.path)"><UCheckbox :model-value="selected" /></div>`;
+    expect((await runTemplate(keyboardNavAvailableRule, tpl)).passed).toBe(true);
+  });
+
+  it('does not count disabled or tabindex="-1" controls as the keyboard alternative', async () => {
+    const tpl = '<UButton disabled @click="openPanel">Open</UButton><button tabindex="-1" @click="openPanel">Open</button><div @click="openPanel">Open</div>';
+    expect((await runTemplate(keyboardNavAvailableRule, tpl)).violations).toHaveLength(1);
+  });
+
+  it('still flags a click-only action', async () => {
+    const r = await runTemplate(keyboardNavAvailableRule, '<div @click="openDetails(item)">Item</div><UButton @click="save">Save</UButton>');
+    expect(r.violations).toHaveLength(1);
   });
 });
 

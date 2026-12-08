@@ -7,6 +7,7 @@ const ID = 'FOUNDATION_001';
 
 export const uAppExistsRule: Rule = {
   id: ID,
+  layerProvidable: true,
   name: 'UApp Wrapper',
   category: 'foundation',
   kind: 'check',

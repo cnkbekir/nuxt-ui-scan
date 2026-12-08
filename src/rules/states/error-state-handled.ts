@@ -45,7 +45,57 @@ function hasGlobalQueryErrorHandler(ctx: AuditContext): boolean {
 }
 
 /** Nuxt Content reads its bundled database; a missing page is handled with createError(404). */
-const LOCAL_CONTENT = /^queryCollection/;
+const LOCAL_CONTENT = /^(queryCollection|queryContent)/;
+
+/** Name of the call a chain starts from: `queryCollection('x').where(…).first()` → `queryCollection`. */
+function chainRootName(node: Node): string | undefined {
+  let n: any = node;
+  while (n) {
+    if (n.type === 'TSAsExpression' || n.type === 'TSNonNullExpression' || n.type === 'ParenthesizedExpression') n = n.expression;
+    else if (n.type === 'CallExpression' || n.type === 'OptionalCallExpression') n = n.callee;
+    else if (n.type === 'MemberExpression' || n.type === 'OptionalMemberExpression') n = n.object;
+    else break;
+  }
+  return n?.type === 'Identifier' ? n.name : undefined;
+}
+
+/** The handler catches its own failure (`.catch(…)` or try/catch), so useAsyncData never sets `error`. */
+function contains(node: Node, test: (n: Node) => boolean): boolean {
+  let found = false;
+  walkAst(node, (n) => {
+    if (!found && test(n)) found = true;
+  });
+  return found;
+}
+
+function catchesOwnErrors(fn: Node): boolean {
+  const body = (fn as any).body as Node;
+  const returned: Node[] = body.type === 'BlockStatement' ? [] : [body];
+  const tries: Node[] = [];
+  walkAst(body, (n, ancestors) => {
+    if (ancestors.some((a) => /Function/.test(a.type))) return;
+    if (n.type === 'ReturnStatement' && n.argument) returned.push(n.argument);
+    if (n.type === 'TryStatement') tries.push(n);
+  });
+  // `return $fetch(…).catch(() => null)` / `return await x.catch(…)`: the promise handed back cannot reject.
+  const catchCall = (n: Node) =>
+    n.type === 'CallExpression' &&
+    n.callee.type === 'MemberExpression' &&
+    n.callee.property.type === 'Identifier' &&
+    n.callee.property.name === 'catch' &&
+    n.callee.object.type === 'CallExpression';
+  const unwrap = (n: Node): Node => (n.type === 'AwaitExpression' ? unwrap(n.argument as Node) : n);
+  if (returned.length > 0 && returned.every((r) => catchCall(unwrap(r)))) return true;
+  // try { … await work … } catch { no rethrow }: the awaited work is guarded.
+  return tries.some(
+    (t: any) =>
+      t.handler &&
+      contains(t.block, (n) => n.type === 'AwaitExpression' || (n.type === 'ReturnStatement' && Boolean(n.argument))) &&
+      !contains(t.handler.body, (n) => n.type === 'ThrowStatement') &&
+      // Work after the try block is not guarded.
+      !contains(body, (n) => n.type === 'AwaitExpression' && !contains(t.block, (m) => m === n))
+  );
+}
 /** Synchronous getters that would otherwise look like `get…` I/O (Date, DOM, Web Storage). */
 const SYNC_GETTER = /\.get(Time|Date|Day|FullYear|Month|Hours|Minutes|Seconds|Milliseconds|TimezoneOffset|UTC\w*|Attribute|Item|ComputedStyle|BoundingClientRect)$/;
 /** Callee names that suggest network or storage I/O inside a useAsyncData handler. */
@@ -70,14 +120,15 @@ function returnsCall(fn: Node): boolean {
  * Whether the async-data handler only computes in memory (sample data, formatting):
  * no await, no I/O-looking call, no Nuxt Content query. Such a handler cannot fail like a request.
  */
-function handlerKind(u: FetchUsage): 'content' | 'memory' | 'io' {
+function handlerKind(u: FetchUsage): 'content' | 'memory' | 'io' | 'caught' {
   if (!/AsyncData$/.test(u.name)) return 'io';
   const fn = u.call.arguments.find((a) => a.type === 'ArrowFunctionExpression' || a.type === 'FunctionExpression');
   if (!fn) return 'io';
+  if (catchesOwnErrors(fn as Node)) return 'caught';
   let content = false;
   let io = false;
   walkAst(fn as Node, (n) => {
-    if (n.type === 'AwaitExpression') io = true;
+    if (n.type === 'AwaitExpression' && !LOCAL_CONTENT.test(chainRootName(n.argument as Node) ?? '')) io = true;
     if (n.type === 'CallExpression') {
       const name = calleeName(n) ?? '';
       if (LOCAL_CONTENT.test(name.split('.')[0])) content = true;

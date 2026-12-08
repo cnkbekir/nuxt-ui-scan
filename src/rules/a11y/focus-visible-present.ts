@@ -1,15 +1,81 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
+import type { ElementNode } from '../../core/template.js';
 import { classText, findElements, getStaticProp, templateFiles } from '../../core/template.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
 const ID = 'A11Y_006';
 
-const REMOVES_OUTLINE = /(^|[\s'"`:])(outline-none|outline-0|outline-hidden)(?=$|[\s'"`])/;
+const OUTLINE_REMOVAL = /(?:^|[\s'"`])((?:[\w\-[\]&:.()]+:)?)(outline-none|outline-0|outline-hidden)(?=$|[\s'"`])/g;
+/** Variants under which removing the outline also hides the focus ring: none, focus states, breakpoints, dark mode. */
+const FOCUS_RELEVANT_VARIANT = /^(focus|focus-visible|dark|sm|md|lg|xl|2xl|max-\w+|min-\w+)$/;
+
+/**
+ * Whether the classes remove the outline while the element itself has focus. `peer-focus:outline-none`,
+ * `hover:outline-none` or `group-focus:outline-none` change it only in other states and are left alone.
+ */
+function removesOutline(cls: string): boolean {
+  for (const m of cls.matchAll(OUTLINE_REMOVAL)) {
+    const variants = m[1] ? m[1].slice(0, -1).split(':') : [];
+    if (variants.every((v) => FOCUS_RELEVANT_VARIANT.test(v))) return true;
+  }
+  return false;
+}
 // Ancestor styles that draw the indicator for a descendant: focus-within:*, has-focus-visible:*,
 // has-[input:focus-visible]:* (Tailwind v4).
 const ANCESTOR_FOCUS = /(focus-within:|has-focus(-visible)?:|has-\[[^\]]*:focus(-visible|-within)?\]:)/;
 const RESTORES_FOCUS = /(focus-visible:|focus:ring|focus:outline-(?!none|0|hidden)|focus:border|focus:shadow|focus-within:|focus:bg-|focus:underline)/;
+
+/**
+ * Class names that get a focus style from CSS: `.row:focus-visible { box-shadow: … }` in a global stylesheet or an
+ * SFC `<style>` block, including `:has(.canvas:focus-visible)::after`. The indicator comes from CSS, not classes.
+ */
+const INDICATOR_PROPS = /^(outline|outline-color|outline-width|outline-style|box-shadow|border(-\w+)*|background(-color)?|text-decoration(-\w+)*)$/;
+
+/** Whether a declaration block draws something: `outline: 2px solid`, `box-shadow: 0 0 0 2px …` (not `none`/`0`). */
+function drawsIndicator(body: string): boolean {
+  return body.split(';').some((decl) => {
+    const i = decl.indexOf(':');
+    if (i < 0) return false;
+    const prop = decl.slice(0, i).trim().toLowerCase();
+    const value = decl.slice(i + 1).replace(/!important/, '').trim().toLowerCase();
+    return INDICATOR_PROPS.test(prop) && value !== '' && !/^(none|0|0px|transparent|initial|unset|inherit)$/.test(value);
+  });
+}
+
+function addFocusClasses(css: string, names: Set<string>): void {
+  for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const [, selectorList, body] = rule;
+    if (!/:focus/.test(selectorList) || !drawsIndicator(body)) continue;
+    for (const selector of selectorList.split(',')) {
+      // Only classes in the compound that carries :focus (`.btn` in `.card .btn:focus-visible`).
+      for (const m of selector.matchAll(/\.([A-Za-z_][\w-]*)(?=(?:[.#][\w-]+|\[[^\]]*\])*:focus)/g)) names.add(m[1]);
+    }
+  }
+}
+
+/** Classes styled for focus by global CSS and non-scoped SFC <style> blocks (they apply to every component). */
+function globalCssFocusClasses(ctx: AuditContext): Set<string> {
+  const names = new Set<string>();
+  for (const f of ctx.files) if (f.kind === 'css') addFocusClasses(f.content, names);
+  for (const f of ctx.vueFiles) for (const s of f.descriptor?.styles ?? []) if (!s.scoped && !s.module) addFocusClasses(s.content, names);
+  return names;
+}
+
+/** Classes styled for focus by this component's scoped / module <style> blocks. */
+function localCssFocusClasses(file: { descriptor?: { styles?: Array<{ content: string; scoped?: boolean; module?: unknown }> } }): Set<string> {
+  const names = new Set<string>();
+  for (const s of file.descriptor?.styles ?? []) if (s.scoped || s.module) addFocusClasses(s.content, names);
+  return names;
+}
+
+/** Static class tokens of an element (`class="a b"`). */
+function staticClasses(el: ElementNode): string[] {
+  return (getStaticProp(el, 'class') ?? '').split(/\s+/).filter(Boolean);
+}
+
+/** `:ui` slots that are never focused themselves, such as the sliding tab `indicator`. */
+const DECORATIVE_UI_SLOT = /\bindicator\s*:\s*(['"`])[^'"`]*\1/g;
 
 export const focusVisiblePresentRule: Rule = {
   id: ID,
@@ -23,12 +89,16 @@ export const focusVisiblePresentRule: Rule = {
     if (files.length === 0) return notApplicable(ID);
     const violations: RuleViolation[] = [];
 
+    const globalFocus = globalCssFocusClasses(ctx);
+
     for (const file of files) {
+      const localFocus = localCssFocusClasses(file);
       const offenders = findElements(file.templateAst, (el, ancestors) => {
-        const cls = classText(el);
-        if (!REMOVES_OUTLINE.test(cls) || RESTORES_FOCUS.test(cls)) return false;
+        const cls = classText(el).replace(DECORATIVE_UI_SLOT, '');
+        if (!removesOutline(cls) || RESTORES_FOCUS.test(cls)) return false;
         // tabindex="-1" targets (skip-link destinations) only receive programmatic focus.
         if (getStaticProp(el, 'tabindex') === '-1') return false;
+        if (staticClasses(el).some((c) => globalFocus.has(c) || localFocus.has(c))) return false;
         // A wrapper that styles focus of its descendants provides the indicator (common for search fields).
         return !ancestors.some((a) => ANCESTOR_FOCUS.test(classText(a)));
       });
