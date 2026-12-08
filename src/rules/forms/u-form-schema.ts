@@ -12,8 +12,8 @@ function isSubmittable(form: ElementNode): boolean {
   if (hasEvent(form, 'submit')) return true;
   return (
     findElements(form, (e) =>
-      (isTag(e, 'UButton') && getStaticProp(e, 'type') === 'submit') ||
-      (e.tag === 'button' && [undefined, 'submit'].includes(getStaticProp(e, 'type')) && !hasEvent(e, 'click')) ||
+      (isTag(e, 'UButton') && (getStaticProp(e, 'type') === 'submit' || hasProp(e, 'type'))) ||
+      (e.tag === 'button' && (getStaticProp(e, 'type') === 'submit' || (!hasProp(e, 'type') && !hasEvent(e, 'click')))) ||
       (e.tag === 'input' && getStaticProp(e, 'type') === 'submit')
     ).length > 0
   );
@@ -32,7 +32,7 @@ export const uFormSchemaRule: Rule = {
 
     for (const file of templateFiles(ctx.vueFiles)) {
       // Errors from the server mapped onto fields (form.setErrors(…)) are validation too, e.g. Laravel 422 responses.
-      const serverValidated = /\.setErrors\s*\(/.test(scriptSource(file));
+      const serverValidated = /\.setErrors\s*\(/.test(scriptSource(file).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''));
       for (const { el } of findElements(file.templateAst, (e) => isTag(e, 'UForm'))) {
         forms++;
         if (hasSpreadProps(el) || hasProp(el, 'schema', 'validate')) continue;

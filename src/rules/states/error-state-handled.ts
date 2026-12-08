@@ -60,19 +60,41 @@ function chainRootName(node: Node): string | undefined {
 }
 
 /** The handler catches its own failure (`.catch(…)` or try/catch), so useAsyncData never sets `error`. */
-function catchesOwnErrors(fn: Node): boolean {
+function contains(node: Node, test: (n: Node) => boolean): boolean {
   let found = false;
-  walkAst((fn as any).body, (n) => {
-    if (found) return;
-    if (n.type === 'TryStatement' && n.handler) found = true;
-    if (
-      n.type === 'CallExpression' &&
-      n.callee.type === 'MemberExpression' &&
-      n.callee.property.type === 'Identifier' &&
-      n.callee.property.name === 'catch'
-    ) found = true;
+  walkAst(node, (n) => {
+    if (!found && test(n)) found = true;
   });
   return found;
+}
+
+function catchesOwnErrors(fn: Node): boolean {
+  const body = (fn as any).body as Node;
+  const returned: Node[] = body.type === 'BlockStatement' ? [] : [body];
+  const tries: Node[] = [];
+  walkAst(body, (n, ancestors) => {
+    if (ancestors.some((a) => /Function/.test(a.type))) return;
+    if (n.type === 'ReturnStatement' && n.argument) returned.push(n.argument);
+    if (n.type === 'TryStatement') tries.push(n);
+  });
+  // `return $fetch(…).catch(() => null)` / `return await x.catch(…)`: the promise handed back cannot reject.
+  const catchCall = (n: Node) =>
+    n.type === 'CallExpression' &&
+    n.callee.type === 'MemberExpression' &&
+    n.callee.property.type === 'Identifier' &&
+    n.callee.property.name === 'catch' &&
+    n.callee.object.type === 'CallExpression';
+  const unwrap = (n: Node): Node => (n.type === 'AwaitExpression' ? unwrap(n.argument as Node) : n);
+  if (returned.length > 0 && returned.every((r) => catchCall(unwrap(r)))) return true;
+  // try { … await work … } catch { no rethrow }: the awaited work is guarded.
+  return tries.some(
+    (t: any) =>
+      t.handler &&
+      contains(t.block, (n) => n.type === 'AwaitExpression' || (n.type === 'ReturnStatement' && Boolean(n.argument))) &&
+      !contains(t.handler.body, (n) => n.type === 'ThrowStatement') &&
+      // Work after the try block is not guarded.
+      !contains(body, (n) => n.type === 'AwaitExpression' && !contains(t.block, (m) => m === n))
+  );
 }
 /** Synchronous getters that would otherwise look like `get…` I/O (Date, DOM, Web Storage). */
 const SYNC_GETTER = /\.get(Time|Date|Day|FullYear|Month|Hours|Minutes|Seconds|Milliseconds|TimezoneOffset|UTC\w*|Attribute|Item|ComputedStyle|BoundingClientRect)$/;

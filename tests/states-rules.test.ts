@@ -20,6 +20,10 @@ describe('STATES_001 loading state for non-blocking fetches', () => {
     expect((await runTemplate(skeletonOnFetchRule, '<Search />', script)).passed).toBe(true);
     const used = await runTemplate(skeletonOnFetchRule, '<p>{{ shas }}</p>', script);
     expect(used.passed).toBe(false);
+    const inTemplateLiteral = "const { data } = useLazyFetch('/api/u')\nprovide('users', data)\nconst label = `Total: ${data.value?.length}`";
+    expect((await runTemplate(skeletonOnFetchRule, '<p>{{ label }}</p>', inTemplateLiteral)).passed).toBe(false);
+    const commented = "const { data } = useLazyFetch('/api/u')\n// provide('users', data)";
+    expect((await runTemplate(skeletonOnFetchRule, '<p />', commented)).passed).toBe(false);
   });
 
   it('is n/a for awaited non-lazy fetches', async () => {
@@ -58,6 +62,8 @@ describe('STATES_002 fetch errors handled', () => {
     "const { data } = await useAsyncData('u', () => api.getUsers())",
     "const { data } = await useAsyncData('u', () => UserRepo.all())",
     "const { data } = await useAsyncData('u', async () => { const page = await queryCollection('docs').first(); return await $fetch('/api/x', { query: page }) })",
+    "const { data } = await useAsyncData('u', async () => { try { JSON.parse(raw) } catch {} return await $fetch('/api/users') })",
+    "const { data } = await useAsyncData('u', async () => { try { return await $fetch('/api/users') } catch (e) { throw e } })",
   ])('still flags useAsyncData that may do I/O without reading error: %s', async (script) => {
     expect((await runTemplate(errorStateHandledRule, '<p>{{ data }}</p>', script)).passed).toBe(false);
   });
@@ -156,6 +162,13 @@ describe('STATES_004 async buttons show pending state', () => {
     'async function go() { await navigator.clipboard.writeText(url) }',
   ])('ignores handlers that only await a tick, an overlay answer or the clipboard: %s', async (script) => {
     expect((await runTemplate(pendingUiFeedbackRule, '<UButton @click="go">Go</UButton>', script)).notApplicable).toBe(true);
+  });
+
+  it.each([
+    'async function go() { await job.result }',
+    'async function go() { await storage.copy(src, dst) }',
+  ])('still flags awaits that only look instant: %s', async (script) => {
+    expect((await runTemplate(pendingUiFeedbackRule, '<UButton @click="go">Go</UButton>', script)).passed).toBe(false);
   });
 
   it('still flags a handler that awaits real work after a tick', async () => {

@@ -107,10 +107,15 @@ export function nodeSource(block: ScriptBlock, node: Node, max = 160): string {
  */
 function isInstantAwait(arg: Node | null | undefined): boolean {
   if (!arg) return false;
-  if (arg.type === 'MemberExpression' && arg.property.type === 'Identifier' && arg.property.name === 'result') return true;
+  if (
+    arg.type === 'MemberExpression' &&
+    arg.property.type === 'Identifier' &&
+    arg.property.name === 'result' &&
+    /(modal|overlay|slideover|drawer|dialog|instance|confirm)/i.test(calleeName({ type: 'CallExpression', callee: arg.object } as any) ?? '')
+  ) return true;
   if (arg.type !== 'CallExpression') return false;
   const name = calleeName(arg) ?? '';
-  return /^nextTick$|(^|\.)nextTick$|(^|\.)clipboard\.(writeText|write)$|(^|\.)copy$/.test(name);
+  return /(^|\.)nextTick$|(^|\.)clipboard\.(writeText|write|copy)$|^copy$/.test(name);
 }
 
 /**

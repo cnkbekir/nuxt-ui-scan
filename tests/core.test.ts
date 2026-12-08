@@ -104,6 +104,12 @@ describe('Nuxt layers', () => {
     expect(c.nuxtLayers).toEqual(['docus', '../base', 'github:org/theme']);
     expect(ctx({ 'nuxt.config.ts': "export default defineNuxtConfig({ extends: 'docus' })" }).nuxtLayers).toEqual(['docus']);
     expect(ctx({ 'nuxt.config.ts': 'export default defineNuxtConfig({})' }).nuxtLayers).toEqual([]);
+    const tricky = `export default defineNuxtConfig({
+  // extends: ['docus'],
+  typescript: { tsConfig: { extends: '../tsconfig.base.json' } },
+  extends: [['./local', { meta: { name: 'staging' } }], ['@acme/theme', { install: true }]],
+})`;
+    expect(ctx({ 'nuxt.config.ts': tricky }).nuxtLayers).toEqual(['@acme/theme']);
   });
 
   it('does not fail app-shell checks a layer can provide, and says so', async () => {

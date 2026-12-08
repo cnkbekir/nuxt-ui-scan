@@ -53,7 +53,8 @@ export function detectInputTypeHint(el: ElementNode, ancestors: ElementNode[]): 
   if (hint === 'url') {
     const placeholder = getStaticProp(el, 'placeholder') ?? '';
     // A slug / path segment (`my-form-url`) is part of a URL, not a URL: type="url" would reject it.
-    if (/slug|path|handle/i.test(text)) return undefined;
+    const ids = [directiveExp(getDirective(el, 'model')), getStaticProp(el, 'name'), getStaticProp(el, 'id')].join(' ');
+    if (/slug|path(?![a-z])|handle(?![a-z])/i.test(ids)) return undefined;
     if (/^[a-z][a-z0-9+.-]*:/i.test(placeholder) && !/^https?:\/\//i.test(placeholder)) {
       return undefined;
     }

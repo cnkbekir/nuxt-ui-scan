@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { getScriptAst, walkAst } from './script.js';
 import type { AuditContext, FrameworkType, ParsedFile } from '../types/context.js';
 import { parseFile, scanFiles } from './parser.js';
 
@@ -89,9 +90,26 @@ function detectFramework(files: ParsedFile[], pkg: Record<string, any> | undefin
 export function detectExternalLayers(files: ParsedFile[]): string[] {
   const config = files.find((f) => /^nuxt\.config\.(ts|js|mjs|cjs|mts)$/i.test(f.relativePath));
   if (!config) return [];
-  const m = /\bextends\s*:\s*(\[[\s\S]*?\]|(['"`])[^'"`]+\2)/.exec(config.content);
-  if (!m) return [];
-  const entries = [...m[1].matchAll(/(['"`])([^'"`]+)\1/g)].map((x) => x[2].trim());
+  const entries: string[] = [];
+  const str = (n: any): string | undefined =>
+    n?.type === 'StringLiteral' ? n.value : n?.type === 'TemplateLiteral' && n.expressions.length === 0 ? n.quasis[0].value.cooked : undefined;
+  for (const block of config.scripts) {
+    const ast = getScriptAst(block);
+    if (!ast) continue;
+    walkAst(ast, (node, ancestors) => {
+      if (node.type !== 'ObjectProperty') return;
+      const key = node.key.type === 'Identifier' ? node.key.name : node.key.type === 'StringLiteral' ? node.key.value : '';
+      // Only the top-level `extends` of the config object, not typescript.tsConfig.extends and the like.
+      if (key !== 'extends' || ancestors.some((a) => a.type === 'ObjectProperty')) return;
+      const value = node.value as any;
+      const items = value.type === 'ArrayExpression' ? value.elements : [value];
+      for (const item of items) {
+        // ['./base', { meta: … }] tuples: the first element is the layer source.
+        const source = item?.type === 'ArrayExpression' ? str(item.elements[0]) : str(item);
+        if (source) entries.push(source.trim());
+      }
+    });
+  }
   return entries.filter((e) => e && !/^\.\/|^\.$/.test(e));
 }
 

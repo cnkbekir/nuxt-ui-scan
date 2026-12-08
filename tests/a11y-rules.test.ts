@@ -190,6 +190,16 @@ describe('A11Y_006 CSS focus styles', () => {
     expect(r.passed).toBe(true);
   });
 
+  it('keeps scoped styles to their component and only credits the focused compound', async () => {
+    const r = await run(focusVisiblePresentRule, {
+      'app/components/A.vue': '<template><i /></template>\n<style scoped>.row:focus-visible { box-shadow: 0 0 0 2px red; }</style>',
+      'app/components/B.vue': '<template><button class="row outline-none">x</button><div tabindex="0" class="card outline-none">y</div></template>',
+      'app/assets/main.css': '.card .btn:focus-visible { box-shadow: 0 0 0 2px red; }\n.ghost:focus { outline: none; box-shadow: none; }',
+      'app/components/C.vue': '<template><button class="ghost outline-none">z</button></template>',
+    });
+    expect(r.violations).toHaveLength(3);
+  });
+
   it('does not count a CSS rule that only removes the outline', async () => {
     const r = await run(focusVisiblePresentRule, {
       'app/components/Row.vue': '<template><button class="row outline-none">x</button></template>\n<style>.row:focus { outline: none; }</style>',
@@ -223,6 +233,11 @@ describe('A11Y_007 keyboard alternatives', () => {
 <tr @click="selectNode(step.id)"><td><button type="button" @click.stop="selectNode(step.id)">Select</button></td></tr>
 <div @click="toggle(page.path)"><UCheckbox :model-value="selected" /></div>`;
     expect((await runTemplate(keyboardNavAvailableRule, tpl)).passed).toBe(true);
+  });
+
+  it('does not count disabled or tabindex="-1" controls as the keyboard alternative', async () => {
+    const tpl = '<UButton disabled @click="openPanel">Open</UButton><button tabindex="-1" @click="openPanel">Open</button><div @click="openPanel">Open</div>';
+    expect((await runTemplate(keyboardNavAvailableRule, tpl)).violations).toHaveLength(1);
   });
 
   it('still flags a click-only action', async () => {

@@ -321,7 +321,7 @@ Validating form inputs before submission prevents invalid data from reaching you
 
 #### What it detects
 
-Checks every `<UForm>` element in templates for a :schema or :validate prop. Exempts `<UForm>` elements using v-bind spread props, forms whose component maps server errors with setErrors() (e.g. Laravel 422 responses), forms that are never submitted (no @submit and no submit control, such as live settings panels), and returns not applicable if no `<UForm>` exists.
+Checks every `<UForm>` element in templates for a :schema or :validate prop. Exempts `<UForm>` elements using v-bind spread props, forms whose component maps server errors with setErrors() (e.g. Laravel 422 responses), forms that are never submitted (no @submit and no submit control such as type="submit", a bound :type or a plain `<button>` without @click; e.g. live settings panels), and returns not applicable if no `<UForm>` exists.
 
 #### Flagged
 
@@ -405,7 +405,7 @@ Semantic input types ensure mobile devices show the right virtual keyboard, brow
 
 #### What it detects
 
-Checks `<UInput>` and `<input>` elements defaulting to type="text" whose v-model, name, id, autocomplete, placeholder, or parent `<UFormField>` name/label matches password, email, phone/tel, or URL patterns. Exempts v-bind spread props, bound :type, tabindex="-1", search/filter terms or search icons, non-HTTP URL schemes, slug / path / handle fields (part of a URL, not a URL), and non-password fields with a matching static inputmode (email, tel, url).
+Checks `<UInput>` and `<input>` elements defaulting to type="text" whose v-model, name, id, autocomplete, placeholder, or parent `<UFormField>` name/label matches password, email, phone/tel, or URL patterns. Exempts v-bind spread props, bound :type, tabindex="-1", search/filter terms or search icons, non-HTTP URL schemes, slug / path / handle fields by v-model, name or id (part of a URL, not a URL), and non-password fields with a matching static inputmode (email, tel, url).
 
 #### Flagged
 
@@ -827,7 +827,7 @@ Network requests inevitably fail at times due to timeouts, outages, or permissio
 
 #### What it detects
 
-Checks variable-assigned useFetch, useAsyncData, useLazyFetch, useLazyAsyncData, and useQuery calls in production files that never read error or isError. Exempts error.vue, files using `<NuxtErrorBoundary>`, useQuery with an onError option or global QueryCache/PiniaColada/PiniaColadaQueryHooks onError handler, !data.value guards calling createError()/showError(), templates with a data-guarded v-if and `<UError>`/`<UAlert color="error">`, useAsyncData/useLazyAsyncData handlers that only call or await queryCollection*/queryContent chains or compute in memory without I/O calls, handlers that catch their own errors (.catch() or try/catch), rest-destructured or escaped bindings, and non-production files.
+Checks variable-assigned useFetch, useAsyncData, useLazyFetch, useLazyAsyncData, and useQuery calls in production files that never read error or isError. Exempts error.vue, files using `<NuxtErrorBoundary>`, useQuery with an onError option or global QueryCache/PiniaColada/PiniaColadaQueryHooks onError handler, !data.value guards calling createError()/showError(), templates with a data-guarded v-if and `<UError>`/`<UAlert color="error">`, useAsyncData/useLazyAsyncData handlers that only call or await queryCollection*/queryContent chains or compute in memory without I/O calls, handlers that catch their own errors (every returned promise ends in .catch(), or the awaited work sits in a try whose catch does not rethrow), rest-destructured or escaped bindings, and non-production files.
 
 #### Flagged
 
@@ -905,7 +905,7 @@ Buttons that trigger asynchronous actions without a pending indicator encourage 
 
 #### What it detects
 
-Checks `<UButton>` elements with async @click handlers and `<UButton type="submit">` elements inside `<UForm>` with async @submit handlers (ignoring named async functions whose block body neither awaits nor returns a value, or only awaits nextTick(), an overlay answer such as modal.result, or a clipboard write). Exempts buttons (or parent `<UForm>` for submit buttons) with loading, loading-auto, bound :disabled, or a bound prop referencing a pending flag; returns not applicable if no async button candidates exist.
+Checks `<UButton>` elements with async @click handlers and `<UButton type="submit">` elements inside `<UForm>` with async @submit handlers (ignoring named async functions whose block body neither awaits nor returns a value, or only awaits nextTick(), an overlay answer such as modal.result / instance.result, or a clipboard write via clipboard.* or useClipboard's copy()). Exempts buttons (or parent `<UForm>` for submit buttons) with loading, loading-auto, bound :disabled, or a bound prop referencing a pending flag; returns not applicable if no async button candidates exist.
 
 #### Flagged
 
@@ -1163,7 +1163,7 @@ Removing focus outlines with outline-none or outline-0 without a replacement lea
 
 #### What it detects
 
-Checks elements whose class or :ui prop contains outline-none, outline-0, or outline-hidden (bare or under focus:, focus-visible:, breakpoint or dark: variants; peer-*, group-*, hover: and other state variants are ignored) without a replacement focus class (such as focus-visible:, focus:ring, focus:border, focus:shadow, focus-within:, focus:bg-, focus:underline, or non-hidden focus:outline-*). Exempts elements with tabindex="-1", elements whose static class gets a :focus / :focus-visible style from a stylesheet or SFC `<style>` block (e.g. .row:focus-visible { box-shadow: … }), the decorative indicator slot in :ui, or inside an ancestor using focus-within:, has-focus:, has-focus-visible:, or has-[*:focus*]:, and returns not applicable if there are no parsed Vue templates.
+Checks elements whose class or :ui prop contains outline-none, outline-0, or outline-hidden (bare or under focus:, focus-visible:, breakpoint or dark: variants; peer-*, group-*, hover: and other state variants are ignored) without a replacement focus class (such as focus-visible:, focus:ring, focus:border, focus:shadow, focus-within:, focus:bg-, focus:underline, or non-hidden focus:outline-*). Exempts elements with tabindex="-1", elements whose static class gets a visible :focus / :focus-visible style (outline, box-shadow, border, background or text-decoration other than none/0) from a stylesheet, a non-scoped `<style>` block, or the component's own scoped `<style>` (only the class on the compound carrying :focus counts), the decorative indicator slot in :ui, or inside an ancestor using focus-within:, has-focus:, has-focus-visible:, or has-[*:focus*]:, and returns not applicable if there are no parsed Vue templates.
 
 #### Flagged
 
@@ -1198,7 +1198,7 @@ Native buttons and `<UButton>` include keyboard focusability and Enter/Space act
 
 #### What it detects
 
-Flags static HTML tags (div, span, li, td, tr, section, svg, etc.) with a non-empty @click listener unless they have both a tabindex prop and a @keydown, @keyup, or @keypress handler. Exempts aria-hidden="true", v-html, empty @click.stop modifiers, and wrappers containing a descendant interactive element (`<a>`, `<button>`, `<input>`, `<select>`, `<textarea>`, `<slot>`, `<UButton>`, `<ULink>`, `<NuxtLink>`, `<RouterLink>`, `<UCheckbox>`, `<USwitch>`, `<URadioGroup>`, Nuxt UI inputs, or tabindex="0") without its own @click, and elements whose @click expression a keyboard-reachable control in the same template also runs (an overlay next to a copy `<UButton>`, a table row with a select `<button>`); returns not applicable if no parsed Vue templates exist.
+Flags static HTML tags (div, span, li, td, tr, section, svg, etc.) with a non-empty @click listener unless they have both a tabindex prop and a @keydown, @keyup, or @keypress handler. Exempts aria-hidden="true", v-html, empty @click.stop modifiers, and wrappers containing a descendant interactive element (`<a>`, `<button>`, `<input>`, `<select>`, `<textarea>`, `<slot>`, `<UButton>`, `<ULink>`, `<NuxtLink>`, `<RouterLink>`, `<UCheckbox>`, `<USwitch>`, `<URadioGroup>`, Nuxt UI inputs, or tabindex="0") without its own @click, and elements whose @click expression an enabled, focusable control in the same template also runs (an overlay next to a copy `<UButton>`, a table row with a select `<button>`); returns not applicable if no parsed Vue templates exist.
 
 #### Flagged
 

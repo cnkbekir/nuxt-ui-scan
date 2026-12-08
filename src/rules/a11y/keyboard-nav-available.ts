@@ -26,6 +26,7 @@ const normalize = (exp: string) => exp.replace(/\s+/g, '');
 function keyboardReachableActions(root: Parameters<typeof findElements>[0]): Set<string> {
   const actions = new Set<string>();
   for (const { el } of findElements(root, (e) => isTag(e, ...INTERACTIVE_TAGS) || (hasProp(e, 'tabindex') && hasEvent(e, 'keydown', 'keyup')))) {
+    if (getStaticProp(el, 'tabindex') === '-1' || getStaticProp(el, 'disabled') !== undefined) continue;
     const exp = directiveExp(getEvent(el, 'click'));
     if (exp) actions.add(normalize(exp));
   }

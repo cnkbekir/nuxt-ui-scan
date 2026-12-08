@@ -123,7 +123,11 @@ function onlyProvided(usage: FetchUsage, name: string): boolean {
   const ref = new RegExp(identPattern(name), 'g');
   if (ref.test(usage.file.template ?? '')) return false;
   // Drop string literals first: provide('searchShas', searchShas) often uses the variable name as key.
-  const script = usage.file.scripts.map((b) => b.content).join('\n').replace(/(['"`])(?:\\.|(?!\1)[^\\\n])*\1/g, "''");
+  const script = usage.file.scripts
+    .map((b) => b.content)
+    .join('\n')
+    .replace(/\/\*[\s\S]*?\*\/|(^|[^:])\/\/.*$/gm, '$1')
+    .replace(/(['"])(?:\\.|(?!\1)[^\\\n])*\1/g, "''");
   const uses = script.match(ref)?.length ?? 0;
   const provided = script.match(new RegExp(`\\bprovide\\s*\\(\\s*[^,]+,\\s*${identPattern(name)}\\s*\\)`, 'g'))?.length ?? 0;
   // One reference is the declaration, the rest are provide() calls.
