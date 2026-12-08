@@ -116,12 +116,28 @@ export function identPattern(name: string): string {
 const ON_DEMAND = /<(?:Lazy)?(?:UContentSearch|UDashboardSearch|u-content-search|u-dashboard-search|lazy-u-content-search|lazy-u-dashboard-search)\b[^>]*>/g;
 
 /**
+ * The data is only passed on with provide('key', data): this component never renders it, and the
+ * component that injects it decides how to show loading.
+ */
+function onlyProvided(usage: FetchUsage, name: string): boolean {
+  const ref = new RegExp(identPattern(name), 'g');
+  if (ref.test(usage.file.template ?? '')) return false;
+  // Drop string literals first: provide('searchShas', searchShas) often uses the variable name as key.
+  const script = usage.file.scripts.map((b) => b.content).join('\n').replace(/(['"`])(?:\\.|(?!\1)[^\\\n])*\1/g, "''");
+  const uses = script.match(ref)?.length ?? 0;
+  const provided = script.match(new RegExp(`\\bprovide\\s*\\(\\s*[^,]+,\\s*${identPattern(name)}\\s*\\)`, 'g'))?.length ?? 0;
+  // One reference is the declaration, the rest are provide() calls.
+  return provided > 0 && uses === provided + 1;
+}
+
+/**
  * Whether the fetched data is only handed to a search modal that stays closed
  * until the user opens it: a skeleton in the page would be wrong there.
  */
 export function onlyFeedsOnDemandUi(usage: FetchUsage): boolean {
   const name = usage.dataLocal;
   if (!name) return false;
+  if (onlyProvided(usage, name)) return true;
   const template = usage.file.template ?? '';
   const tags = template.match(ON_DEMAND) ?? [];
   const ref = new RegExp(identPattern(name));

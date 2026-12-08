@@ -58,6 +58,13 @@ describe('FORMS_002 validation errors displayed', () => {
   });
 });
 
+describe('FORMS_003 slug fields', () => {
+  it('does not ask for type="url" on slug / path fields', async () => {
+    const r = await runTemplate(inputTypesPresentRule, '<UInput v-model="customSlug" placeholder="my-form-url" /><UInput v-model="urlPath" />');
+    expect(r.passed).toBe(true);
+  });
+});
+
 describe('FORMS_003 semantic input types', () => {
   it('accepts inputmode matching the detected type (except password)', async () => {
     expect((await runTemplate(inputTypesPresentRule, '<UInput v-model="state.email" inputmode="email" autocomplete="email" />')).passed).toBe(true);

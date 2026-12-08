@@ -405,7 +405,7 @@ Semantic input types ensure mobile devices show the right virtual keyboard, brow
 
 #### What it detects
 
-Checks `<UInput>` and `<input>` elements defaulting to type="text" whose v-model, name, id, autocomplete, placeholder, or parent `<UFormField>` name/label matches password, email, phone/tel, or URL patterns. Exempts v-bind spread props, bound :type, tabindex="-1", search/filter terms or search icons, non-HTTP URL schemes, and non-password fields with a matching static inputmode (email, tel, url).
+Checks `<UInput>` and `<input>` elements defaulting to type="text" whose v-model, name, id, autocomplete, placeholder, or parent `<UFormField>` name/label matches password, email, phone/tel, or URL patterns. Exempts v-bind spread props, bound :type, tabindex="-1", search/filter terms or search icons, non-HTTP URL schemes, slug / path / handle fields (part of a URL, not a URL), and non-password fields with a matching static inputmode (email, tel, url).
 
 #### Flagged
 
@@ -788,7 +788,7 @@ Lazy or non-awaited data fetches render the template immediately before data arr
 
 #### What it detects
 
-Finds variable-assigned useFetch, useAsyncData, useLazyFetch, useLazyAsyncData, or useQuery calls in production files that are lazy (useLazy*, lazy: true, or server: false) or not awaited, and flags those never reading pending, status, asyncStatus, isLoading, isPending, or isFetching. Exempts rest-destructured or escaped bindings, non-production files, and fetches whose destructured data only feeds an on-demand `<UContentSearch>`/`<UDashboardSearch>` (or Lazy*) modal; returns not applicable if no matching calls exist.
+Finds variable-assigned useFetch, useAsyncData, useLazyFetch, useLazyAsyncData, or useQuery calls in production files that are lazy (useLazy*, lazy: true, or server: false) or not awaited, and flags those never reading pending, status, asyncStatus, isLoading, isPending, or isFetching. Exempts rest-destructured or escaped bindings, non-production files, fetches whose data is only passed on with provide(), and fetches whose destructured data only feeds an on-demand `<UContentSearch>`/`<UDashboardSearch>` (or Lazy*) modal; returns not applicable if no matching calls exist.
 
 #### Flagged
 
@@ -1086,7 +1086,7 @@ Screen reader users commonly skim and navigate pages by jumping across heading l
 
 #### What it detects
 
-Checks `<h1>` through `<h6>` elements in document order within each Vue template and flags any heading whose level increases by more than one step over the preceding heading. Returns not applicable if no `<h1>`–`<h6>` tags exist.
+Checks `<h1>` through `<h6>` elements in document order within each Vue template and flags any heading whose level increases by more than one step over the preceding heading that can render at the same time (headings in other branches of the same v-if / v-else-if / v-else chain are not compared). Returns not applicable if no `<h1>`–`<h6>` tags exist.
 
 #### Flagged
 
@@ -1163,7 +1163,7 @@ Removing focus outlines with outline-none or outline-0 without a replacement lea
 
 #### What it detects
 
-Checks elements whose class or :ui prop contains outline-none, outline-0, or outline-hidden (bare or under focus:, focus-visible:, breakpoint or dark: variants; peer-*, group-*, hover: and other state variants are ignored) without a replacement focus class (such as focus-visible:, focus:ring, focus:border, focus:shadow, focus-within:, focus:bg-, focus:underline, or non-hidden focus:outline-*). Exempts elements with tabindex="-1" or inside an ancestor using focus-within:, has-focus:, has-focus-visible:, or has-[*:focus*]:, and returns not applicable if there are no parsed Vue templates.
+Checks elements whose class or :ui prop contains outline-none, outline-0, or outline-hidden (bare or under focus:, focus-visible:, breakpoint or dark: variants; peer-*, group-*, hover: and other state variants are ignored) without a replacement focus class (such as focus-visible:, focus:ring, focus:border, focus:shadow, focus-within:, focus:bg-, focus:underline, or non-hidden focus:outline-*). Exempts elements with tabindex="-1", elements whose static class gets a :focus / :focus-visible style from a stylesheet or SFC `<style>` block (e.g. .row:focus-visible { box-shadow: … }), the decorative indicator slot in :ui, or inside an ancestor using focus-within:, has-focus:, has-focus-visible:, or has-[*:focus*]:, and returns not applicable if there are no parsed Vue templates.
 
 #### Flagged
 
@@ -1198,7 +1198,7 @@ Native buttons and `<UButton>` include keyboard focusability and Enter/Space act
 
 #### What it detects
 
-Flags static HTML tags (div, span, li, td, tr, section, svg, etc.) with a non-empty @click listener unless they have both a tabindex prop and a @keydown, @keyup, or @keypress handler. Exempts aria-hidden="true", v-html, empty @click.stop modifiers, and wrappers containing a descendant interactive element (`<a>`, `<button>`, `<input>`, `<select>`, `<textarea>`, `<slot>`, `<UButton>`, `<ULink>`, `<NuxtLink>`, `<RouterLink>`, or tabindex="0") without its own @click; returns not applicable if no parsed Vue templates exist.
+Flags static HTML tags (div, span, li, td, tr, section, svg, etc.) with a non-empty @click listener unless they have both a tabindex prop and a @keydown, @keyup, or @keypress handler. Exempts aria-hidden="true", v-html, empty @click.stop modifiers, and wrappers containing a descendant interactive element (`<a>`, `<button>`, `<input>`, `<select>`, `<textarea>`, `<slot>`, `<UButton>`, `<ULink>`, `<NuxtLink>`, `<RouterLink>`, `<UCheckbox>`, `<USwitch>`, `<URadioGroup>`, Nuxt UI inputs, or tabindex="0") without its own @click, and elements whose @click expression a keyboard-reachable control in the same template also runs (an overlay next to a copy `<UButton>`, a table row with a select `<button>`); returns not applicable if no parsed Vue templates exist.
 
 #### Flagged
 

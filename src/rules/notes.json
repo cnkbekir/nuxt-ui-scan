@@ -61,7 +61,7 @@
   },
   "FORMS_003": {
     "why": "Semantic input types ensure mobile devices show the right virtual keyboard, browsers provide accurate autofill, and password fields mask sensitive input. Leaving them as plain text creates friction and risks exposing sensitive values.",
-    "detects": "Checks <UInput> and <input> elements defaulting to type=\"text\" whose v-model, name, id, autocomplete, placeholder, or parent <UFormField> name/label matches password, email, phone/tel, or URL patterns. Exempts v-bind spread props, bound :type, tabindex=\"-1\", search/filter terms or search icons, non-HTTP URL schemes, and non-password fields with a matching static inputmode (email, tel, url).",
+    "detects": "Checks <UInput> and <input> elements defaulting to type=\"text\" whose v-model, name, id, autocomplete, placeholder, or parent <UFormField> name/label matches password, email, phone/tel, or URL patterns. Exempts v-bind spread props, bound :type, tabindex=\"-1\", search/filter terms or search icons, non-HTTP URL schemes, slug / path / handle fields (part of a URL, not a URL), and non-password fields with a matching static inputmode (email, tel, url).",
     "bad": "<template>\n  <UFormField label=\"Password\" name=\"password\">\n    <UInput v-model=\"state.password\" placeholder=\"Enter password\" />\n  </UFormField>\n</template>",
     "good": "<template>\n  <UFormField label=\"Password\" name=\"password\">\n    <UInput v-model=\"state.password\" type=\"password\" />\n  </UFormField>\n</template>"
   },
@@ -121,7 +121,7 @@
   },
   "STATES_001": {
     "why": "Lazy or non-awaited data fetches render the template immediately before data arrives. Reading the loading state to show a <USkeleton> or :loading indicator prevents blank gaps and jarring layout shifts while waiting for responses.",
-    "detects": "Finds variable-assigned useFetch, useAsyncData, useLazyFetch, useLazyAsyncData, or useQuery calls in production files that are lazy (useLazy*, lazy: true, or server: false) or not awaited, and flags those never reading pending, status, asyncStatus, isLoading, isPending, or isFetching. Exempts rest-destructured or escaped bindings, non-production files, and fetches whose destructured data only feeds an on-demand <UContentSearch>/<UDashboardSearch> (or Lazy*) modal; returns not applicable if no matching calls exist.",
+    "detects": "Finds variable-assigned useFetch, useAsyncData, useLazyFetch, useLazyAsyncData, or useQuery calls in production files that are lazy (useLazy*, lazy: true, or server: false) or not awaited, and flags those never reading pending, status, asyncStatus, isLoading, isPending, or isFetching. Exempts rest-destructured or escaped bindings, non-production files, fetches whose data is only passed on with provide(), and fetches whose destructured data only feeds an on-demand <UContentSearch>/<UDashboardSearch> (or Lazy*) modal; returns not applicable if no matching calls exist.",
     "bad": "<script setup lang=\"ts\">\nconst { data } = useFetch('/api/users', { lazy: true })\n</script>\n<template>\n  <UserList :users=\"data\" />\n</template>",
     "good": "<script setup lang=\"ts\">\nconst { data, status } = useFetch('/api/users', { lazy: true })\n</script>\n<template>\n  <USkeleton v-if=\"status === 'pending'\" class=\"h-24 w-full\" />\n  <UserList v-else :users=\"data\" />\n</template>"
   },
@@ -169,7 +169,7 @@
   },
   "A11Y_004": {
     "why": "Screen reader users commonly skim and navigate pages by jumping across heading levels. Skipping levels (such as jumping from <h1> directly to <h3>) disrupts the semantic document outline and makes section hierarchy harder to follow.",
-    "detects": "Checks <h1> through <h6> elements in document order within each Vue template and flags any heading whose level increases by more than one step over the preceding heading. Returns not applicable if no <h1>–<h6> tags exist.",
+    "detects": "Checks <h1> through <h6> elements in document order within each Vue template and flags any heading whose level increases by more than one step over the preceding heading that can render at the same time (headings in other branches of the same v-if / v-else-if / v-else chain are not compared). Returns not applicable if no <h1>–<h6> tags exist.",
     "bad": "<template>\n  <section>\n    <h1>Account Settings</h1>\n    <h3>Billing Details</h3>\n  </section>\n</template>",
     "good": "<template>\n  <section>\n    <h1>Account Settings</h1>\n    <h2 class=\"text-lg font-semibold\">Billing Details</h2>\n  </section>\n</template>"
   },
@@ -181,13 +181,13 @@
   },
   "A11Y_006": {
     "why": "Removing focus outlines with outline-none or outline-0 without a replacement leaves keyboard users unable to see which element is currently active. Pairing outline removal with visible styles such as focus-visible:ring-2 keeps keyboard navigation clear.",
-    "detects": "Checks elements whose class or :ui prop contains outline-none, outline-0, or outline-hidden (bare or under focus:, focus-visible:, breakpoint or dark: variants; peer-*, group-*, hover: and other state variants are ignored) without a replacement focus class (such as focus-visible:, focus:ring, focus:border, focus:shadow, focus-within:, focus:bg-, focus:underline, or non-hidden focus:outline-*). Exempts elements with tabindex=\"-1\" or inside an ancestor using focus-within:, has-focus:, has-focus-visible:, or has-[*:focus*]:, and returns not applicable if there are no parsed Vue templates.",
+    "detects": "Checks elements whose class or :ui prop contains outline-none, outline-0, or outline-hidden (bare or under focus:, focus-visible:, breakpoint or dark: variants; peer-*, group-*, hover: and other state variants are ignored) without a replacement focus class (such as focus-visible:, focus:ring, focus:border, focus:shadow, focus-within:, focus:bg-, focus:underline, or non-hidden focus:outline-*). Exempts elements with tabindex=\"-1\", elements whose static class gets a :focus / :focus-visible style from a stylesheet or SFC <style> block (e.g. .row:focus-visible { box-shadow: … }), the decorative indicator slot in :ui, or inside an ancestor using focus-within:, has-focus:, has-focus-visible:, or has-[*:focus*]:, and returns not applicable if there are no parsed Vue templates.",
     "bad": "<template>\n  <button class=\"rounded px-3 py-2 outline-none\" @click=\"open\">\n    Options\n  </button>\n</template>",
     "good": "<template>\n  <UButton label=\"Options\" @click=\"open\" />\n  <!-- Or pair outline-none with focus-visible:ring-2 focus-visible:ring-primary -->\n</template>"
   },
   "A11Y_007": {
     "why": "Native buttons and <UButton> include keyboard focusability and Enter/Space activation by default. Attaching @click to static elements like <div> or <span> without tabindex and keyboard listeners locks out keyboard and assistive-technology users.",
-    "detects": "Flags static HTML tags (div, span, li, td, tr, section, svg, etc.) with a non-empty @click listener unless they have both a tabindex prop and a @keydown, @keyup, or @keypress handler. Exempts aria-hidden=\"true\", v-html, empty @click.stop modifiers, and wrappers containing a descendant interactive element (<a>, <button>, <input>, <select>, <textarea>, <slot>, <UButton>, <ULink>, <NuxtLink>, <RouterLink>, or tabindex=\"0\") without its own @click; returns not applicable if no parsed Vue templates exist.",
+    "detects": "Flags static HTML tags (div, span, li, td, tr, section, svg, etc.) with a non-empty @click listener unless they have both a tabindex prop and a @keydown, @keyup, or @keypress handler. Exempts aria-hidden=\"true\", v-html, empty @click.stop modifiers, and wrappers containing a descendant interactive element (<a>, <button>, <input>, <select>, <textarea>, <slot>, <UButton>, <ULink>, <NuxtLink>, <RouterLink>, <UCheckbox>, <USwitch>, <URadioGroup>, Nuxt UI inputs, or tabindex=\"0\") without its own @click, and elements whose @click expression a keyboard-reachable control in the same template also runs (an overlay next to a copy <UButton>, a table row with a select <button>); returns not applicable if no parsed Vue templates exist.",
     "bad": "<template>\n  <div class=\"cursor-pointer rounded p-3\" @click=\"selectCard(item)\">\n    {{ item.title }}\n  </div>\n</template>",
     "good": "<template>\n  <UButton variant=\"ghost\" class=\"w-full justify-start p-3\" @click=\"selectCard(item)\">\n    {{ item.title }}\n  </UButton>\n</template>"
   },

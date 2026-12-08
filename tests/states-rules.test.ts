@@ -15,6 +15,13 @@ describe('STATES_001 loading state for non-blocking fetches', () => {
     expect(shown.passed).toBe(false);
   });
 
+  it('ignores data that is only passed on with provide()', async () => {
+    const script = "const { data: shas } = useAsyncData('heads', () => $fetch('/api/heads'))\nprovide('searchShas', shas)\nprovide('shas', shas)";
+    expect((await runTemplate(skeletonOnFetchRule, '<Search />', script)).passed).toBe(true);
+    const used = await runTemplate(skeletonOnFetchRule, '<p>{{ shas }}</p>', script);
+    expect(used.passed).toBe(false);
+  });
+
   it('is n/a for awaited non-lazy fetches', async () => {
     expect((await runTemplate(skeletonOnFetchRule, '<div />', 'const { data } = await useFetch("/api/users")')).notApplicable).toBe(true);
   });
