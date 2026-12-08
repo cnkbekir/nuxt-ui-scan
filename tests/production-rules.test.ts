@@ -49,6 +49,31 @@ describe('OG image templates and custom theme colors', () => {
   });
 });
 
+describe('PRODUCTION_001 Nitro server code (#16)', () => {
+  const nuxtPkg = JSON.stringify({ dependencies: { nuxt: '^4.0.0', '@nuxt/ui': '^4.0.0' } });
+
+  it('allows console.log in server/ of a Nuxt app but still flags debug-only calls there', async () => {
+    const r = await run(noConsoleLogsRule, {
+      'package.json': nuxtPkg,
+      'nuxt.config.ts': "export default defineNuxtConfig({ modules: ['@nuxt/ui'] })",
+      'server/api/purge.post.ts': "export default defineEventHandler(async (event) => {\n  console.log('[purge]', JSON.stringify(await readBody(event)))\n  console.table(rows)\n})",
+      'server/middleware/log.ts': "export default defineEventHandler((e) => { console.log(e.path) })",
+    });
+    expect(r.violations).toHaveLength(1);
+    expect(r.violations[0].evidence).toContain('console.table');
+  });
+
+  it('still flags console.log in app code and in server/ of a non-Nuxt project', async () => {
+    const r = await run(noConsoleLogsRule, {
+      'package.json': nuxtPkg,
+      'app/pages/index.vue': sfc('<div />', "console.log('debug')"),
+    });
+    expect(r.violations).toHaveLength(1);
+    const spa = await run(noConsoleLogsRule, { 'server/index.ts': "console.log('x')", 'src/App.vue': sfc('<div />') }, 'vue-spa');
+    expect(spa.violations).toHaveLength(1);
+  });
+});
+
 describe('PRODUCTION_001 file scope', () => {
   it('ignores console output of CLI tools in cli/ and bin/', async () => {
     const r = await run(noConsoleLogsRule, {
