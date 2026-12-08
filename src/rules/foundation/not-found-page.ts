@@ -4,6 +4,20 @@ import { isInertiaApp, notApplicable, pass, projectViolation, result } from '../
 import { findErrorPage } from './error-boundary.js';
 
 const ID = 'FOUNDATION_005';
+/**
+ * The SPA routes on the client: it creates or uses a router. A vue-router dependency alone is not enough,
+ * because @nuxt/ui's Vue plugin needs it as a peer even in a single-view popup.
+ */
+function hasClientRouter(ctx: AuditContext): boolean {
+  // Without a package.json (a partial scan) we can't tell: keep checking.
+  if (!ctx.packageJson) return true;
+  return (
+    ctx.vueFiles.some((f) => /<(RouterView|router-view)\b|\bRouterView\b/.test(f.template ?? '')) ||
+    [...ctx.tsFiles, ...ctx.vueFiles].some((f) =>
+      f.scripts.some((b) => /\b(createRouter|useRouter|useRoute)\s*\(|from\s+['"](vue-router|vue-router\/auto|@tanstack\/vue-router)['"]/.test(b.content))
+    )
+  );
+}
 const ROUTER_CATCH_ALL = /:pathMatch\(\.\*\)|:catchAll\(\.\*\)|path\s*:\s*['"]\*['"]|:\w+\(\.\*\)\*/;
 
 export const notFoundPageRule: Rule = {
@@ -17,6 +31,8 @@ export const notFoundPageRule: Rule = {
   check: (ctx: AuditContext): RuleResult => {
     // Unknown URLs never reach the client router: the server (Laravel, Rails) answers them.
     if (!ctx.isNuxt && isInertiaApp(ctx)) return notApplicable(ID);
+    // No client router (a widget, a browser-extension popup): unknown URLs are the server's to answer.
+    if (!ctx.isNuxt && !hasClientRouter(ctx)) return notApplicable(ID);
     const catchAllPage = ctx.vueFiles.some((f) => /(^|\/)pages\/(.*\/)?\[\.\.\.[^\]]*\]\.vue$/.test(f.relativePath));
     if (catchAllPage) return pass(ID);
 

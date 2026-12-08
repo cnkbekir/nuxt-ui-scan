@@ -25,7 +25,7 @@ The app root must be wrapped in `<UApp>`; toasts, tooltips, modals and global co
 
 #### What it detects
 
-Checks all parsed Vue templates for a `<UApp>` component; returns not applicable if the project contains no Vue files. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.
+Checks all parsed Vue templates for a `<UApp>` component, and scripts for UApp rendered with h(UApp, …) or createVNode(UApp, …); returns not applicable if the project contains no Vue files. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer. Likewise not reported when the scanned package is a Nuxt module (@nuxt/module-builder with src/module.*), a Nuxt layer (package.json main/exports points at nuxt.config) or a component library (no createApp(), ViteSSG(), .mount() or index.html and no Electron/Tauri/Capacitor dependency, published or built as a package), whose app shell belongs to the consuming app.
 
 #### Flagged
 
@@ -63,7 +63,7 @@ Unhandled runtime or route errors leave users stuck on a blank screen or an unbr
 
 #### What it detects
 
-In Nuxt projects, checks for error.vue (including app/error.vue or src/error.vue) or `<NuxtErrorBoundary>` in templates; in Vue SPAs, checks scripts for app.config.errorHandler =, onErrorCaptured(), or errorCaptured(), and accepts error-tracking SDKs that install the handler when given the app: Sentry.init({ app }) with @sentry/vue, or app.use(Bugsnag.getPlugin('vue')) with @bugsnag/plugin-vue. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.
+In Nuxt projects, checks for error.vue (including app/error.vue or src/error.vue) or `<NuxtErrorBoundary>` in templates; in Vue SPAs, checks scripts for app.config.errorHandler =, onErrorCaptured(), or errorCaptured(), and accepts error-tracking SDKs that install the handler when given the app: Sentry.init({ app }) with @sentry/vue, or app.use(Bugsnag.getPlugin('vue')) with @bugsnag/plugin-vue. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer. Likewise not reported when the scanned package is a Nuxt module (@nuxt/module-builder with src/module.*), a Nuxt layer (package.json main/exports points at nuxt.config) or a component library (no createApp(), ViteSSG(), .mount() or index.html and no Electron/Tauri/Capacitor dependency, published or built as a package), whose app shell belongs to the consuming app.
 
 #### Flagged
 
@@ -103,7 +103,7 @@ Installing @nuxt/ui alone is not enough because components, auto-imports, and th
 
 #### What it detects
 
-Checks package.json for @nuxt/ui or @nuxt/ui-pro, then verifies it is listed in nuxt.config.* (for Nuxt) or registered via @nuxt/ui/vite in vite.config.* (for Vue SPAs). Returns not applicable without package.json and passes with lower confidence if no config file is found. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.
+Checks package.json for @nuxt/ui or @nuxt/ui-pro, then verifies it is listed in nuxt.config.* (for Nuxt) or registered via @nuxt/ui/vite in vite.config.* (for Vue SPAs). Returns not applicable without package.json and passes with lower confidence if no config file is found. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer. Likewise not reported when the scanned package is a Nuxt module (@nuxt/module-builder with src/module.*), a Nuxt layer (package.json main/exports points at nuxt.config) or a component library (no createApp(), ViteSSG(), .mount() or index.html and no Electron/Tauri/Capacitor dependency, published or built as a package), whose app shell belongs to the consuming app.
 
 #### Flagged
 
@@ -138,7 +138,7 @@ A favicon helps users identify your application quickly across browser tabs, boo
 
 #### What it detects
 
-Checks for a favicon file under public/ (public/favicon.* or public/*.ico) or a rel="icon", rel="shortcut icon", or rel="apple-touch-icon" link in HTML (root and src/**/*.html page entries), Blade layouts (resources/views/**/*.blade.php), script, or Vue files. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.
+Checks for a favicon file under public/ (public/favicon.* or public/*.ico) or a rel="icon", rel="shortcut icon", or rel="apple-touch-icon" link in HTML (root, src/**/*.html and WXT entrypoints/**/*.html page entries), Blade layouts (resources/views/**/*.blade.php), script, or Vue files. Not applicable to browser extensions (wxt, @crxjs/vite-plugin, plasmo, vite-plugin-web-extension), whose icons come from the manifest. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer. Likewise not reported when the scanned package is a Nuxt module (@nuxt/module-builder with src/module.*), a Nuxt layer (package.json main/exports points at nuxt.config) or a component library (no createApp(), ViteSSG(), .mount() or index.html and no Electron/Tauri/Capacitor dependency, published or built as a package), whose app shell belongs to the consuming app.
 
 #### Flagged
 
@@ -172,7 +172,7 @@ Visiting a broken or mistyped URL without a 404 handler leaves users staring at 
 
 #### What it detects
 
-Checks for a catch-all page matching pages/[...slug].vue; in Nuxt it also accepts error.vue, and in Vue SPAs it checks scripts for a router catch-all route (:pathMatch(.*), :catchAll(.*), path: '*', or :`<name>`(.*)*). Not applicable to Inertia apps (@inertiajs/vue3), where the server answers unknown URLs. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.
+Checks for a catch-all page matching pages/[...slug].vue; in Nuxt it also accepts error.vue, and in Vue SPAs it checks scripts for a router catch-all route (:pathMatch(.*), :catchAll(.*), path: '*', or :`<name>`(.*)*). Not applicable to Inertia apps (@inertiajs/vue3) and to SPAs that never create or use a client router (no createRouter(), useRouter(), useRoute(), `<RouterView>` or import from vue-router, e.g. a browser-extension popup or a multi-page site), where the server answers unknown URLs; a vue-router dependency alone does not count, since @nuxt/ui needs it as a peer. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer. Likewise not reported when the scanned package is a Nuxt module (@nuxt/module-builder with src/module.*), a Nuxt layer (package.json main/exports points at nuxt.config) or a component library (no createApp(), ViteSSG(), .mount() or index.html and no Electron/Tauri/Capacitor dependency, published or built as a package), whose app shell belongs to the consuming app.
 
 #### Flagged
 
@@ -209,7 +209,7 @@ Descriptive page titles and meta descriptions improve search engine indexing, so
 
 #### What it detects
 
-Checks scripts for useHead(), useSeoMeta(), useServerSeoMeta(), or useServerHead(), nuxt.config.* for app.head.title, a non-empty `<title>` in index.html, other Vite page entries (src/**/*.html) or a Blade layout, and in Inertia apps a `<Head title>` / `<Head>``<title>` component or a title option on createInertiaApp(). Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.
+Checks scripts for useHead(), useSeoMeta(), useServerSeoMeta(), or useServerHead(), nuxt.config.* for app.head.title, a non-empty `<title>` in index.html, other Vite page entries (src/**/*.html, WXT entrypoints/**/*.html) or a Blade layout, and in Inertia apps a `<Head title>` / `<Head>``<title>` component or a title option on createInertiaApp(). Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer. Likewise not reported when the scanned package is a Nuxt module (@nuxt/module-builder with src/module.*), a Nuxt layer (package.json main/exports points at nuxt.config) or a component library (no createApp(), ViteSSG(), .mount() or index.html and no Electron/Tauri/Capacitor dependency, published or built as a package), whose app shell belongs to the consuming app.
 
 #### Flagged
 
@@ -288,7 +288,7 @@ In Nuxt UI v3 and v4, Tailwind CSS v4 and component theme tokens are loaded thro
 
 #### What it detects
 
-Checks project CSS files for @import "@nuxt/ui" (or @nuxt/ui-pro and subpath imports). Exempts projects without package.json, Nuxt UI v2, projects with no CSS files, and nuxt.config.* files with css: false. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.
+Checks project CSS files for @import "@nuxt/ui" (or @nuxt/ui-pro and subpath imports). Exempts projects without package.json, Nuxt UI v2, projects with no CSS files, and nuxt.config.* files with css: false. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer. Likewise not reported when the scanned package is a Nuxt module (@nuxt/module-builder with src/module.*), a Nuxt layer (package.json main/exports points at nuxt.config) or a component library (no createApp(), ViteSSG(), .mount() or index.html and no Electron/Tauri/Capacitor dependency, published or built as a package), whose app shell belongs to the consuming app.
 
 #### Flagged
 
@@ -441,7 +441,7 @@ Using a placeholder instead of a real label harms usability because placeholder 
 
 #### What it detects
 
-Checks form controls (UInput, UTextarea, USelect, USelectMenu, UInputMenu, UInputNumber, UInputTags, UPinInput, UCheckbox, USwitch, URadioGroup, UCheckboxGroup, input, textarea, select) that have a placeholder prop but no accessible label. Exempts v-bind spread props, aria-label/aria-labelledby, wrapping or for/:for-linked `<label>` (matching static id or bound :id), labeled parent `<UFormField>`/`<UFormGroup>`, a field wrapper component that receives a label (label prop or #label slot; e.g. `<input-wrapper>`, `<FormField>`, `<el-form-item>`) and wraps exactly one control, toggle label/legend props or slots, and hidden/non-labelable native inputs.
+Checks form controls (UInput, UTextarea, USelect, USelectMenu, UInputMenu, UInputNumber, UInputTags, UPinInput, UCheckbox, USwitch, URadioGroup, UCheckboxGroup, input, textarea, select) that have a placeholder prop but no accessible label. Exempts v-bind spread props, visual-only controls hidden from assistive tech (aria-hidden="true" with tabindex="-1"), aria-label/aria-labelledby, wrapping or for/:for-linked `<label>` (matching static id or bound :id), labeled parent `<UFormField>`/`<UFormGroup>`, a field wrapper component that receives a label (label prop or #label slot; e.g. `<input-wrapper>`, `<FormField>`, `<el-form-item>`) and wraps exactly one control, toggle label/legend props or slots, and hidden/non-labelable native inputs.
 
 #### Flagged
 
@@ -788,7 +788,7 @@ Lazy or non-awaited data fetches render the template immediately before data arr
 
 #### What it detects
 
-Finds variable-assigned useFetch, useAsyncData, useLazyFetch, useLazyAsyncData, or useQuery calls in production files that are lazy (useLazy*, lazy: true, or server: false) or not awaited, and flags those never reading pending, status, asyncStatus, isLoading, isPending, or isFetching. Exempts rest-destructured or escaped bindings, non-production files, fetches whose data is only passed on with provide(), useAsyncData handlers that only compute in memory, and fetches whose destructured data only feeds an on-demand `<UContentSearch>`/`<UDashboardSearch>` (or Lazy*) modal; returns not applicable if no matching calls exist.
+Finds variable-assigned useFetch, useAsyncData, useLazyFetch, useLazyAsyncData, or useQuery calls in production files that are lazy (useLazy*, lazy: true, or server: false) or not awaited, and flags those never reading pending, status, asyncStatus, isLoading, isPending, or isFetching. Exempts rest-destructured or escaped bindings, non-production files, fetches whose data is only passed on with provide(), useAsyncData handlers that only compute in memory, components that render a `<USkeleton>` (unless another fetch in the file reads its loading state, which then owns the skeleton), and fetches whose destructured data only feeds an on-demand `<UContentSearch>`/`<UDashboardSearch>` (or Lazy*) modal; returns not applicable if no matching calls exist.
 
 #### Flagged
 
@@ -905,7 +905,7 @@ Buttons that trigger asynchronous actions without a pending indicator encourage 
 
 #### What it detects
 
-Checks `<UButton>` elements with async @click handlers and `<UButton type="submit">` elements inside `<UForm>` with async @submit handlers (ignoring named async functions whose block body neither awaits nor returns a value, or only awaits nextTick(), an overlay answer such as modal.result / instance.result, or a clipboard write via clipboard.* or useClipboard's copy()). Exempts buttons (or parent `<UForm>` for submit buttons) with loading, loading-auto, bound :disabled, or a bound prop referencing a pending flag; returns not applicable if no async button candidates exist.
+Checks `<UButton>` elements with async @click handlers and `<UButton type="submit">` elements inside `<UForm>` with async @submit handlers (ignoring named async functions whose block body neither awaits nor returns a value, or only awaits nextTick(), an overlay answer such as modal.result / instance.result, or a clipboard write via clipboard.* or useClipboard's copy()). Exempts buttons (or parent `<UForm>` for submit buttons) with loading, loading-auto, bound :disabled, a bound prop referencing a pending flag, or, for the button itself, content toggled on a pending flag (v-if / v-else-if / v-show, e.g. a spinner in the #leading slot); returns not applicable if no async button candidates exist.
 
 #### Flagged
 
@@ -1050,7 +1050,7 @@ Form controls require a programmatic label so screen reader and voice-control us
 
 #### What it detects
 
-Checks form controls without a placeholder prop (placeholder-only controls are reported by FORMS_006) and flags those lacking an accessible label. Exempts v-bind spread props, aria-label/aria-labelledby, wrapping or for/:for-linked `<label>` (or `<ULabel>`/`<Label>` component) (matching static id or bound :id), labeled parent `<UFormField>`/`<UFormGroup>`, a field wrapper component that receives a label (label prop or #label slot; e.g. `<input-wrapper>`, `<FormField>`, `<el-form-item>`) and wraps exactly one control, toggle label/legend props or slots, and hidden/non-labelable native inputs.
+Checks form controls without a placeholder prop (placeholder-only controls are reported by FORMS_006) and flags those lacking an accessible label. Exempts v-bind spread props, visual-only controls hidden from assistive tech (aria-hidden="true" with tabindex="-1"), aria-label/aria-labelledby, wrapping or for/:for-linked `<label>` (or `<ULabel>`/`<Label>` component) (matching static id or bound :id), labeled parent `<UFormField>`/`<UFormGroup>`, a field wrapper component that receives a label (label prop or #label slot; e.g. `<input-wrapper>`, `<FormField>`, `<el-form-item>`) and wraps exactly one control, toggle label/legend props or slots, and hidden/non-labelable native inputs.
 
 #### Flagged
 
@@ -1163,7 +1163,7 @@ Removing focus outlines with outline-none or outline-0 without a replacement lea
 
 #### What it detects
 
-Checks elements whose class or :ui prop contains outline-none, outline-0, or outline-hidden (bare or under focus:, focus-visible:, breakpoint or dark: variants; peer-*, group-*, hover: and other state variants are ignored) without a replacement focus class (such as focus-visible:/focus-within: utilities other than zeroing ones like outline-none, ring-0, border-none or shadow-none, focus:ring, focus:border, focus:shadow, focus-within:, focus:bg-, focus:underline, or non-hidden focus:outline-*). Exempts elements with tabindex="-1", elements whose static class gets a visible :focus / :focus-visible style (outline, box-shadow, border, background or text-decoration other than none/0) from a stylesheet, a non-scoped `<style>` block, or the component's own scoped `<style>` (only the class on the compound carrying :focus counts), the decorative indicator slot in :ui, group parents whose child draws the ring with group-focus-visible:/group-focus: utilities for the same group name, or inside an ancestor using focus-within:, has-focus:, has-focus-visible:, or has-[*:focus*]:, and returns not applicable if there are no parsed Vue templates.
+Checks elements whose class or :ui prop contains outline-none, outline-0, or outline-hidden (bare or under focus:, focus-visible:, breakpoint or dark: variants; peer-*, group-*, hover: and other state variants are ignored) without a replacement focus class (such as focus-visible:/focus-within: utilities other than zeroing ones like outline-none, ring-0, border-none or shadow-none, focus:ring, focus:border, focus:shadow, focus-within:, focus:bg-, focus:underline, or non-hidden focus:outline-*). Exempts native elements that cannot take focus (div, span, headings, lists, … without tabindex, contenteditable or a v-bind spread), elements with tabindex="-1", elements whose static class gets a visible :focus / :focus-visible style (outline, box-shadow, border, background or text-decoration other than none/0) from a stylesheet, a non-scoped `<style>` block, or the component's own scoped `<style>` (only the class on the compound carrying :focus counts; @apply bodies count when they hold an unconditional drawing utility, not hover: variants or *-offset), elements covered by a lone universal or tag focus rule (*:focus-visible, :focus-visible, button:focus-visible; not scoped ones like .card button:focus-visible) that draws an indicator, the decorative indicator slot in :ui, group parents whose child draws the ring with group-focus-visible:/group-focus: utilities for the same group name, or inside an ancestor using focus-within:, has-focus:, has-focus-visible:, or has-[*:focus*]:, and returns not applicable if there are no parsed Vue templates.
 
 #### Flagged
 
@@ -1276,7 +1276,7 @@ Leftover debug console calls clutter browser developer tools, risk leaking inter
 
 #### What it detects
 
-Scans script blocks in production Vue, TypeScript, and JavaScript files for console.log, console.debug, console.trace, console.dir, and console.table calls. Exempts console.warn/console.error, console.log in Nitro server code (server/** of a Nuxt app, where stdout is the platform log drain; console.debug/trace/dir/table are still flagged there), and non-production files (tests, stories, scripts, cli/ and bin/ tools, and *.config.*).
+Scans script blocks in production Vue, TypeScript, and JavaScript files for console.log, console.debug, console.trace, console.dir, and console.table calls. Exempts console.warn/console.error, console.log in Nitro server code (server/** of a Nuxt app, where stdout is the platform log drain; console.debug/trace/dir/table are still flagged there), calls inside the app's own logging helpers (the innermost function is named log, logDebug/logTrace/logInfo/… or …Logger, or is a level method such as debug() of an object built by one; login(), logEvent() or business code nested in a logger do not count), and non-production files (tests, stories, scripts, cli/ and bin/ tools, and *.config.*).
 
 #### Flagged
 
@@ -1340,7 +1340,7 @@ Static style="..." attributes bypass Tailwind utilities and Nuxt UI theme tokens
 
 #### What it detects
 
-Scans Vue templates for elements with a static style="..." attribute whose declarations are not solely CSS custom properties (--*) or theme-token expressions. Exempts OG image templates rendered by Satori/Takumi (components/OgImage/, og-image/, og/, *.satori.vue, *.takumi.vue), dynamic :style bindings and static style attributes whose declarations are all --* custom properties or theme-token var(--*) expressions (e.g. gradients or color-mix() without hard-coded colors or lengths); returns not applicable if no parsed Vue templates exist.
+Scans Vue templates for elements with a static style="..." attribute whose declarations are not solely CSS custom properties (--*) or theme-token expressions. Exempts shapes inside an `<svg>` (vector artwork fills and strokes; HTML inside `<foreignObject>` is still checked), OG image templates rendered by Satori/Takumi (components/OgImage/, og-image/, og/, *.satori.vue, *.takumi.vue), dynamic :style bindings and static style attributes whose declarations are all --* custom properties or theme-token var(--*) expressions (e.g. gradients or color-mix() without hard-coded colors or lengths); returns not applicable if no parsed Vue templates exist.
 
 #### Flagged
 

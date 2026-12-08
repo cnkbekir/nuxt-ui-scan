@@ -50,6 +50,12 @@ export function isInertiaApp(ctx: { packageJson?: Record<string, any> }): boolea
   return Boolean(deps['@inertiajs/vue3'] || deps['@inertiajs/inertia-vue3']);
 }
 
+/** A browser extension (WXT, CRXJS, Plasmo, vite-plugin-web-extension): icons come from the manifest, not a favicon. */
+export function isBrowserExtension(ctx: { packageJson?: Record<string, any> }): boolean {
+  const deps = { ...(ctx.packageJson?.dependencies ?? {}), ...(ctx.packageJson?.devDependencies ?? {}) };
+  return ['wxt', '@crxjs/vite-plugin', 'plasmo', 'vite-plugin-web-extension', '@samrum/vite-plugin-web-extension'].some((d) => deps[d]);
+}
+
 export function projectViolation(filePath: string, evidence: string, fixSuggestion: string): RuleViolation {
   return { filePath, evidence, fixSuggestion };
 }

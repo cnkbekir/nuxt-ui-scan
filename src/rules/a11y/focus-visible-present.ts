@@ -51,9 +51,23 @@ function restoresFocus(cls: string): boolean {
  */
 const INDICATOR_PROPS = /^(outline|outline-color|outline-width|outline-style|box-shadow|border(-\w+)*|background(-color)?|text-decoration(-\w+)*)$/;
 
-/** Whether a declaration block draws something: `outline: 2px solid`, `box-shadow: 0 0 0 2px …` (not `none`/`0`). */
+/**
+ * Whether a declaration block draws something: `outline: 2px solid`, `box-shadow: 0 0 0 2px …` (not `none`/`0`),
+ * or `@apply ring-2 …` with a drawing utility.
+ */
 function drawsIndicator(body: string): boolean {
   return body.split(';').some((decl) => {
+    const apply = /^\s*@apply\s+(.*)$/s.exec(decl);
+    if (apply) {
+      return apply[1].split(/\s+/).some((token) => {
+        // Only unconditional utilities (or dark:): `hover:ring-2` does not draw on focus.
+        const parts = token.split(':');
+        const utility = parts.pop() ?? '';
+        if (parts.some((v) => v !== 'dark')) return false;
+        if (/-offset\b|^bg-(no-repeat|repeat|cover|contain|fixed|local|scroll|center|clip|origin|none|blend)/.test(utility)) return false;
+        return FOCUS_DRAWING_UTILITY.test(utility) && !REMOVAL_UTILITY.test(utility);
+      });
+    }
     const i = decl.indexOf(':');
     if (i < 0) return false;
     const prop = decl.slice(0, i).trim().toLowerCase();
@@ -69,6 +83,10 @@ function addFocusClasses(css: string, names: Set<string>): void {
     for (const selector of selectorList.split(',')) {
       // Only classes in the compound that carries :focus (`.btn` in `.card .btn:focus-visible`).
       for (const m of selector.matchAll(/\.([A-Za-z_][\w-]*)(?=(?:[.#][\w-]+|\[[^\]]*\])*:focus)/g)) names.add(m[1]);
+      // A lone `*:focus-visible`, `:focus-visible` or `button:focus-visible` styles every such element ('*', 'tag:button').
+      // Scoped selectors (`.card button:focus-visible`, `[data-kb]:focus`) and :focus-within do not.
+      const bare = /^(\*|[a-z][a-z0-9-]*)?:focus(-visible)?$/.exec(selector.trim());
+      if (bare) names.add(!bare[1] || bare[1] === '*' ? '*' : `tag:${bare[1]}`);
     }
   }
 }
@@ -86,6 +104,23 @@ function localCssFocusClasses(file: { descriptor?: { styles?: Array<{ content: s
   const names = new Set<string>();
   for (const s of file.descriptor?.styles ?? []) if (s.scoped || s.module) addFocusClasses(s.content, names);
   return names;
+}
+
+/** Native elements that never take focus unless given tabindex or contenteditable. */
+const NON_FOCUSABLE_TAGS = new Set([
+  'div', 'span', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'section', 'article', 'header', 'footer', 'main', 'nav', 'aside',
+  'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'img', 'svg', 'label', 'form', 'fieldset', 'legend', 'table', 'thead', 'tbody', 'tr',
+  'td', 'th', 'figure', 'figcaption', 'blockquote', 'pre', 'code', 'strong', 'em', 'small', 'b', 'i', 'hr',
+]);
+
+function cannotTakeFocus(el: ElementNode): boolean {
+  if (!NON_FOCUSABLE_TAGS.has(el.tag)) return false;
+  // tabindex / tabIndex / :tabindex, contenteditable / contentEditable, or a v-bind spread that may carry them.
+  return !el.props.some((p: any) =>
+    p.type === 6
+      ? /^(tabindex|contenteditable)$/i.test(p.name)
+      : p.type === 7 && p.name === 'bind' && (!p.arg || /^(tabindex|contenteditable)$/i.test(p.arg.content ?? ''))
+  );
 }
 
 /** Static class tokens of an element (`class="a b"`). */
@@ -152,7 +187,9 @@ export const focusVisiblePresentRule: Rule = {
         if (!removesOutline(cls) || restoresFocus(cls)) return false;
         // tabindex="-1" targets (skip-link destinations) only receive programmatic focus.
         if (getStaticProp(el, 'tabindex') === '-1') return false;
+        if (cannotTakeFocus(el)) return false;
         if (staticClasses(el).some((c) => globalFocus.has(c) || localFocus.has(c))) return false;
+        if (globalFocus.has('*') || localFocus.has('*') || globalFocus.has(`tag:${el.tag}`) || localFocus.has(`tag:${el.tag}`)) return false;
         if (drawsFocusForGroup(el)) return false;
         // A wrapper that styles focus of its descendants provides the indicator (common for search fields).
         return !ancestors.some((a) => ANCESTOR_FOCUS.test(classText(a)));

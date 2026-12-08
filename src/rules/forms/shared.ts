@@ -91,6 +91,8 @@ function labeledFieldWrapper(ancestors: ElementNode[]): boolean {
 
 export function hasAccessibleLabel(el: ElementNode, ancestors: ElementNode[], labelIds: Set<string>): boolean {
   if (hasSpreadProps(el)) return true;
+  // A purely visual control (a switch mirroring its parent button's state) hidden from assistive tech and the tab order.
+  if (getStaticProp(el, 'aria-hidden') === 'true' && getStaticProp(el, 'tabindex') === '-1') return true;
   if (hasProp(el, 'aria-label', 'aria-labelledby')) return true;
   if (isTag(el, ...TOGGLE_INPUT_TAGS) && (hasProp(el, 'label', 'legend') || hasSlot(el, 'label') || hasSlot(el, 'legend'))) {
     return true;

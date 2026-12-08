@@ -143,6 +143,23 @@ describe('STATES_003 empty state for lists (suggestion)', () => {
   });
 });
 
+describe('STATES_001 skeleton in the same component', () => {
+  it('accepts a component that renders <USkeleton> while its data is empty', async () => {
+    const script = "const { data } = await useLazyAsyncData('icons', () => $fetch('/api/icons'))";
+    const tpl = '<div v-if="!data?.length"><USkeleton v-for="i in 12" :key="i" class="h-12" /></div><Icon v-for="i in data" :key="i.id" />';
+    expect((await runTemplate(skeletonOnFetchRule, tpl, script)).passed).toBe(true);
+    expect((await runTemplate(skeletonOnFetchRule, '<Icon v-for="i in data" :key="i.id" />', script)).passed).toBe(false);
+  });
+
+  it("does not credit a skeleton that belongs to another fetch's status", async () => {
+    const script = "const { data: user, status: userStatus } = useLazyFetch('/api/user')\nconst { data: feed } = useLazyFetch('/api/feed')";
+    const tpl = '<USkeleton v-if="userStatus === \'pending\'" class="h-8" /><div v-else>{{ user }}</div><FeedList :items="feed" />';
+    const r = await runTemplate(skeletonOnFetchRule, tpl, script);
+    expect(r.violations).toHaveLength(1);
+    expect(r.violations[0].evidence).toContain('/api/feed');
+  });
+});
+
 describe('STATES_004 async buttons show pending state', () => {
   it('is n/a without async handlers', async () => {
     expect((await runTemplate(pendingUiFeedbackRule, '<UButton @click="open">Open</UButton>', 'function open() {}')).notApplicable).toBe(true);
@@ -151,6 +168,22 @@ describe('STATES_004 async buttons show pending state', () => {
   it('flags async @click button and UForm async @submit button without pending indicator', async () => {
     expect((await runTemplate(pendingUiFeedbackRule, '<UButton @click="save">Save</UButton>', 'async function save() { await api() }')).passed).toBe(false);
     expect((await runTemplate(pendingUiFeedbackRule, '<UForm @submit="save"><UButton type="submit">Save</UButton></UForm>', 'const save = async () => { await api() }')).passed).toBe(false);
+  });
+
+  it('accepts custom slot content that switches on a pending flag', async () => {
+    const tpl = `<UButton @click="runFn"><template #leading>
+  <UIcon v-if="state === 'idle'" :name="icon" />
+  <UIcon v-else-if="state === 'pending'" name="i-lucide-loader-circle" class="animate-spin" />
+</template></UButton>`;
+    expect((await runTemplate(pendingUiFeedbackRule, tpl, 'async function runFn() { await api() }')).passed).toBe(true);
+    const unrelated = '<UButton @click="runFn"><UIcon v-if="open" name="i-x" /></UButton>';
+    expect((await runTemplate(pendingUiFeedbackRule, unrelated, 'async function runFn() { await api() }')).passed).toBe(false);
+    // A pending badge elsewhere in the form is not the submit button's indicator.
+    const form = `<UForm :state="state" @submit="saveOrder">
+  <UBadge v-if="order.status === 'pending'" label="Pending" />
+  <UButton type="submit">Save</UButton>
+</UForm>`;
+    expect((await runTemplate(pendingUiFeedbackRule, form, 'async function saveOrder() { await api() }')).passed).toBe(false);
   });
 
   it('ignores async handlers that never await (they resolve in the same tick)', async () => {
