@@ -24,7 +24,26 @@ function removesOutline(cls: string): boolean {
 // Ancestor styles that draw the indicator for a descendant: focus-within:*, has-focus-visible:*,
 // has-[input:focus-visible]:* (Tailwind v4).
 const ANCESTOR_FOCUS = /(focus-within:|has-focus(-visible)?:|has-\[[^\]]*:focus(-visible|-within)?\]:)/;
-const RESTORES_FOCUS = /(focus-visible:|focus:ring|focus:outline-(?!none|0|hidden)|focus:border|focus:shadow|focus-within:|focus:bg-|focus:underline)/;
+/** Utilities that remove or zero an indicator (Tailwind v3 `!x` and v4 `x!` important forms included). */
+const REMOVAL_UTILITY = /^!?(outline-(none|0|hidden)|ring-0|inset-ring-0|border-0|border-none|shadow-none|bg-transparent|no-underline)!?$/;
+const FOCUS_DRAWING_UTILITY = /^!?(ring|outline|border|shadow|bg-|underline|inset-ring)/;
+
+/**
+ * Whether a class draws a focus indicator: `focus-visible:ring-2`, `focus:border-primary`, `focus-within:…`.
+ * `focus-visible:outline-none` removes the outline on focus instead, so it does not count.
+ */
+function restoresFocus(cls: string): boolean {
+  for (const token of cls.split(/[\s'"`{},]+/)) {
+    const parts = token.split(':');
+    if (parts.length < 2) continue;
+    const utility = parts[parts.length - 1];
+    const variants = parts.slice(0, -1);
+    if (REMOVAL_UTILITY.test(utility)) continue;
+    if (variants.includes('focus-visible') || variants.includes('focus-within')) return true;
+    if (variants.includes('focus') && FOCUS_DRAWING_UTILITY.test(utility)) return true;
+  }
+  return false;
+}
 
 /**
  * Class names that get a focus style from CSS: `.row:focus-visible { box-shadow: … }` in a global stylesheet or an
@@ -74,6 +93,41 @@ function staticClasses(el: ElementNode): string[] {
   return (getStaticProp(el, 'class') ?? '').split(/\s+/).filter(Boolean);
 }
 
+/** `group-focus-visible:ring-2` on a child draws the indicator for a `group` parent. */
+const GROUP_FOCUS_TOKEN = /^group-focus(?:-visible|-within)?(?:\/([\w-]+))?$/;
+
+/** Group names an element declares: `group` → '', `group/card` → 'card'. */
+function groupNames(el: ElementNode): Set<string> {
+  const names = new Set<string>();
+  for (const c of (getStaticProp(el, 'class') ?? '').split(/\s+/)) {
+    const m = /^group(?:\/([\w-]+))?$/.exec(c);
+    if (m) names.add(m[1] ?? '');
+  }
+  return names;
+}
+
+/** A child draws the ring for this group: `group-focus-visible:ring-2` (or `group-focus-visible/name:` for `group/name`). */
+function drawsFocusForGroup(el: ElementNode): boolean {
+  const names = groupNames(el);
+  if (names.size === 0) return false;
+  return (
+    findElements(el, (child) => {
+      if (child === el) return false;
+      for (const token of classText(child).split(/[\s'"`{},]+/)) {
+        const parts = token.split(':');
+        if (parts.length < 2) continue;
+        const utility = parts[parts.length - 1];
+        if (REMOVAL_UTILITY.test(utility) || !FOCUS_DRAWING_UTILITY.test(utility)) continue;
+        for (const v of parts.slice(0, -1)) {
+          const m = GROUP_FOCUS_TOKEN.exec(v);
+          if (m && names.has(m[1] ?? '')) return true;
+        }
+      }
+      return false;
+    }).length > 0
+  );
+}
+
 /** `:ui` slots that are never focused themselves, such as the sliding tab `indicator`. */
 const DECORATIVE_UI_SLOT = /\bindicator\s*:\s*(['"`])[^'"`]*\1/g;
 
@@ -95,10 +149,11 @@ export const focusVisiblePresentRule: Rule = {
       const localFocus = localCssFocusClasses(file);
       const offenders = findElements(file.templateAst, (el, ancestors) => {
         const cls = classText(el).replace(DECORATIVE_UI_SLOT, '');
-        if (!removesOutline(cls) || RESTORES_FOCUS.test(cls)) return false;
+        if (!removesOutline(cls) || restoresFocus(cls)) return false;
         // tabindex="-1" targets (skip-link destinations) only receive programmatic focus.
         if (getStaticProp(el, 'tabindex') === '-1') return false;
         if (staticClasses(el).some((c) => globalFocus.has(c) || localFocus.has(c))) return false;
+        if (drawsFocusForGroup(el)) return false;
         // A wrapper that styles focus of its descendants provides the indicator (common for search fields).
         return !ancestors.some((a) => ANCESTOR_FOCUS.test(classText(a)));
       });

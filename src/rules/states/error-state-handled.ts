@@ -120,7 +120,7 @@ function returnsCall(fn: Node): boolean {
  * Whether the async-data handler only computes in memory (sample data, formatting):
  * no await, no I/O-looking call, no Nuxt Content query. Such a handler cannot fail like a request.
  */
-function handlerKind(u: FetchUsage): 'content' | 'memory' | 'io' | 'caught' {
+export function handlerKind(u: FetchUsage): 'content' | 'memory' | 'io' | 'caught' {
   if (!/AsyncData$/.test(u.name)) return 'io';
   const fn = u.call.arguments.find((a) => a.type === 'ArrowFunctionExpression' || a.type === 'FunctionExpression');
   if (!fn) return 'io';

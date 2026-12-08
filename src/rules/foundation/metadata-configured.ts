@@ -1,8 +1,35 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult } from '../../types/rule.js';
-import { pass, projectViolation, result, rootComponentPath } from '../helpers.js';
+import type { ParsedFile } from '../../types/context.js';
+import { calleeName, getScriptAst, walkAst } from '../../core/script.js';
+import { findElements, hasProp } from '../../core/template.js';
+import { isInertiaApp, pass, projectViolation, result, rootComponentPath } from '../helpers.js';
 
 const ID = 'FOUNDATION_006';
+
+/** Inertia's <Head title="…"> or <Head><title>…</title></Head>. */
+function inertiaHeadWithTitle(file: ParsedFile): boolean {
+  if (!file.templateAst) return false;
+  return findElements(file.templateAst, (e) => e.tag === 'Head' && (hasProp(e, 'title') || findElements(e, (c) => c.tag === 'title').length > 0)).length > 0;
+}
+
+/** createInertiaApp({ title: (t) => … }): a title callback for every page. */
+function inertiaAppTitle(file: ParsedFile): boolean {
+  let found = false;
+  for (const block of file.scripts) {
+    const ast = getScriptAst(block);
+    if (!ast) continue;
+    walkAst(ast, (n) => {
+      if (found || n.type !== 'CallExpression' || calleeName(n) !== 'createInertiaApp') return;
+      const opts = n.arguments[0];
+      if (opts?.type !== 'ObjectExpression') return;
+      found = opts.properties.some(
+        (p) => (p.type === 'ObjectProperty' || p.type === 'ObjectMethod') && p.key.type === 'Identifier' && p.key.name === 'title'
+      );
+    });
+  }
+  return found;
+}
 
 export const metadataConfiguredRule: Rule = {
   id: ID,
@@ -21,8 +48,13 @@ export const metadataConfiguredRule: Rule = {
     const nuxtConfig = ctx.tsFiles.find((f) => /^nuxt\.config\./.test(f.relativePath));
     if (nuxtConfig && /head\s*:\s*\{[\s\S]*?title\s*:/.test(nuxtConfig.content)) return pass(ID);
 
-    const indexHtml = ctx.files.find((f) => f.relativePath === 'index.html');
-    if (indexHtml && /<title>\s*[^<\s][^<]*<\/title>/i.test(indexHtml.content)) return pass(ID, 'medium');
+    // index.html, other Vite page entries, or a Blade layout (Laravel + Inertia).
+    const shells = ctx.files.filter((f) => f.kind === 'html' || f.relativePath.endsWith('.blade.php'));
+    if (shells.some((f) => /<title\b[^>]*>\s*[^<\s][^<]*<\/title>/i.test(f.content))) return pass(ID, 'medium');
+
+    if (isInertiaApp(ctx)) {
+      if (ctx.vueFiles.some(inertiaHeadWithTitle) || ctx.tsFiles.some(inertiaAppTitle)) return pass(ID);
+    }
 
     return result(ID, [
       projectViolation(

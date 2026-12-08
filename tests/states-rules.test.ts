@@ -15,6 +15,13 @@ describe('STATES_001 loading state for non-blocking fetches', () => {
     expect(shown.passed).toBe(false);
   });
 
+  it('ignores lazy useAsyncData that only computes in memory', async () => {
+    const script = "const { data } = useLazyAsyncData('chart', () => days.map((d) => ({ d, v: random(1, 9) })))";
+    expect((await runTemplate(skeletonOnFetchRule, '<Chart :data="data" />', script)).notApplicable).toBe(true);
+    const io = "const { data } = useLazyAsyncData('users', () => $fetch('/api/users'))";
+    expect((await runTemplate(skeletonOnFetchRule, '<List :data="data" />', io)).passed).toBe(false);
+  });
+
   it('ignores data that is only passed on with provide()', async () => {
     const script = "const { data: shas } = useAsyncData('heads', () => $fetch('/api/heads'))\nprovide('searchShas', shas)\nprovide('shas', shas)";
     expect((await runTemplate(skeletonOnFetchRule, '<Search />', script)).passed).toBe(true);

@@ -63,6 +63,28 @@ describe('FORMS_002 validation errors displayed', () => {
   });
 });
 
+describe('FORMS_006 field wrappers', () => {
+  it('accepts controls inside a project or library field wrapper that receives a label', async () => {
+    const tpl = `<input-wrapper v-bind="wrapperProps"><template #label><slot name="label" /></template><textarea :id="id" :placeholder="placeholder" /></input-wrapper>
+<el-form-item label="Name"><el-input v-model="name" placeholder="Jane" /></el-form-item>
+<FormField label="City"><input v-model="city" placeholder="Paris" /></FormField>`;
+    expect((await runTemplate(placeholderNotLabelRule, tpl)).passed).toBe(true);
+  });
+
+  it('looks past an unlabeled inner wrapper, keeps u-prefixed project names, and needs one control per label', async () => {
+    expect((await runTemplate(placeholderNotLabelRule, '<FormField label="Phone"><InputGroup><input v-model="p" placeholder="555" /></InputGroup></FormField>')).passed).toBe(true);
+    expect((await runTemplate(placeholderNotLabelRule, '<UserFormField label="Email"><input v-model="e" placeholder="a@b.c" /></UserFormField>')).passed).toBe(true);
+    const group = '<FormGroup label="Name"><input v-model="f" placeholder="First" /><input v-model="l" placeholder="Last" /></FormGroup>';
+    expect((await runTemplate(placeholderNotLabelRule, group)).violations).toHaveLength(2);
+    expect((await runTemplate(placeholderNotLabelRule, '<FormField v-bind="layout"><input v-model="e" placeholder="Email" /></FormField>')).passed).toBe(false);
+  });
+
+  it('still flags wrappers without a label and look-alike names', async () => {
+    const tpl = '<input-wrapper><input v-model="a" placeholder="A" /></input-wrapper><SearchInput label="x"><input v-model="b" placeholder="B" /></SearchInput>';
+    expect((await runTemplate(placeholderNotLabelRule, tpl)).violations).toHaveLength(2);
+  });
+});
+
 describe('FORMS_003 slug fields', () => {
   it('does not ask for type="url" on slug / path fields', async () => {
     const r = await runTemplate(inputTypesPresentRule, '<UInput v-model="customSlug" placeholder="my-form-url" /><UInput v-model="urlPath" />');

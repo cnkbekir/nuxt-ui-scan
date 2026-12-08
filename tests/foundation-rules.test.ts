@@ -121,6 +121,41 @@ describe('FOUNDATION_007 color mode toggle (suggestion)', () => {
   });
 });
 
+describe('Inertia and multi-page shells', () => {
+  const inertiaPkg = JSON.stringify({ dependencies: { vue: '^3.5.0', '@nuxt/ui': '^4.0.0', '@inertiajs/vue3': '^2.0.0' } });
+
+  it('does not ask an Inertia app for a client-side 404 route', async () => {
+    const r = await run(notFoundPageRule, { 'package.json': inertiaPkg, 'resources/js/pages/Home.vue': sfc('<div />') }, 'vue-spa');
+    expect(r.notApplicable).toBe(true);
+  });
+
+  it('accepts Inertia <Head>, createInertiaApp title and Blade <title>', async () => {
+    const base = { 'package.json': inertiaPkg };
+    expect((await run(metadataConfiguredRule, { ...base, 'resources/js/pages/Home.vue': sfc('<Head title="Home" /><div />') }, 'vue-spa')).passed).toBe(true);
+    expect((await run(metadataConfiguredRule, { ...base, 'resources/js/app.ts': "createInertiaApp({ title: (t) => `${t} - App`, resolve })" }, 'vue-spa')).passed).toBe(true);
+    expect((await run(metadataConfiguredRule, { ...base, 'resources/views/app.blade.php': '<title inertia>{{ config("app.name") }}</title>' }, 'vue-spa')).passed).toBe(true);
+  });
+
+  it('needs an actual Inertia title, not any <Head> or title: key', async () => {
+    const base = { 'package.json': inertiaPkg };
+    expect((await run(metadataConfiguredRule, { ...base, 'resources/js/pages/Home.vue': sfc('<Head><meta name="description" content="x" /></Head>') }, 'vue-spa')).passed).toBe(false);
+    expect((await run(metadataConfiguredRule, { ...base, 'resources/js/pages/Home.vue': sfc('<Head><title>Home</title></Head>') }, 'vue-spa')).passed).toBe(true);
+    const toast = "createInertiaApp({ resolve, setup() { toast({ title: 'Hi' }) } })";
+    expect((await run(metadataConfiguredRule, { ...base, 'resources/js/app.ts': toast }, 'vue-spa')).passed).toBe(false);
+  });
+
+  it('reads title and favicon from Vite page entries and Blade layouts', async () => {
+    expect((await run(metadataConfiguredRule, { 'src/ui/popup/index.html': '<html><head><title>Popup</title></head></html>' }, 'vue-spa')).passed).toBe(true);
+    expect((await run(faviconPresentRule, { 'src/ui/popup/index.html': '<link rel="icon" href="/icon.png">' }, 'vue-spa')).passed).toBe(true);
+    expect((await run(faviconPresentRule, { 'resources/views/app.blade.php': '<link rel="icon" href="/favicon.svg">' }, 'vue-spa')).passed).toBe(true);
+  });
+
+  it('still requires 404 handling in a plain Vue SPA', async () => {
+    const r = await run(notFoundPageRule, { 'package.json': JSON.stringify({ dependencies: { vue: '^3.5.0' } }), 'src/App.vue': sfc('<RouterView />') }, 'vue-spa');
+    expect(r.passed).toBe(false);
+  });
+});
+
 describe('FOUNDATION_008 Nuxt UI CSS import', () => {
   const pkg = JSON.stringify({ dependencies: { '@nuxt/ui': '^4.1.0' } });
 

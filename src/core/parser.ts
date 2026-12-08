@@ -5,7 +5,18 @@ import { parse as parseSFC } from '@vue/compiler-sfc';
 import type { FileKind, ParsedFile, ScriptBlock } from '../types/context.js';
 
 const SOURCE_PATTERNS = ['**/*.{vue,ts,tsx,js,jsx,mjs,cjs,mts,cts}'];
-const META_PATTERNS = ['package.json', 'index.html', '**/*.css', 'public/**/*', 'src/public/**/*', 'app/public/**/*'];
+const META_PATTERNS = [
+  'package.json',
+  // Root and Vite multi-page entries (browser extensions: src/popup/index.html, src/options/index.html, …).
+  '*.html',
+  'src/**/*.html',
+  // Laravel + Inertia: the HTML shell (title, favicon) lives in a Blade view.
+  'resources/views/**/*.blade.php',
+  '**/*.css',
+  'public/**/*',
+  'src/public/**/*',
+  'app/public/**/*',
+];
 
 export const DEFAULT_IGNORE = [
   '**/node_modules/**',
