@@ -1,6 +1,6 @@
 {
   "name": "nuxt-ui-scan",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "mcpName": "io.github.cnkbekir/nuxt-ui-scan",
   "description": "UI/UX audit CLI and MCP server for Nuxt UI & Vue: scores your app 0-100, finds accessibility, form and state issues, applies safe fixes and generates AI fix prompts",
   "type": "module",
