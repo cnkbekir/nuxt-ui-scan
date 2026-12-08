@@ -38,6 +38,12 @@ export interface ParsedFile {
 
 export type FrameworkType = 'nuxt' | 'vue-spa' | 'unknown';
 
+/**
+ * What the scanned package is. Only `app` ships its own app shell (UApp root, error page, favicon, 404, metadata);
+ * a Nuxt module, a Nuxt layer or a component library leaves those to the app that consumes it.
+ */
+export type PackageKind = 'app' | 'nuxt-module' | 'nuxt-layer' | 'library';
+
 export interface AuditContext {
   root: string;
   files: ParsedFile[];
@@ -52,5 +58,7 @@ export interface AuditContext {
   packageJson?: Record<string, any>;
   /** Nuxt layers from nuxt.config `extends` that live outside the scanned folder (packages, ../paths, github:). */
   nuxtLayers: string[];
+  /** App, or a package (Nuxt module / layer / library) whose app shell comes from the consuming app. */
+  packageKind: PackageKind;
   getFilesByPattern: (pattern: string | RegExp) => ParsedFile[];
 }

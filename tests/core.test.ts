@@ -130,6 +130,55 @@ describe('Nuxt layers', () => {
   });
 });
 
+describe('package kind (modules, layers, libraries)', () => {
+  const pkg = (extra: Record<string, unknown>) => JSON.stringify({ name: 'x', ...extra });
+
+  it('tells Nuxt modules, layers and Vue libraries from apps', () => {
+    const module = ctx({
+      'package.json': pkg({ main: './dist/module.mjs', devDependencies: { '@nuxt/module-builder': '^1.0.0', nuxt: '^4.0.0' } }),
+      'src/module.ts': 'export default defineNuxtModule({})',
+    });
+    expect(module.packageKind).toBe('nuxt-module');
+    const layer = ctx({ 'package.json': pkg({ main: './nuxt.config.ts', dependencies: { '@nuxt/ui': '^4.0.0' } }), 'nuxt.config.ts': 'export default defineNuxtConfig({})' });
+    expect(layer.packageKind).toBe('nuxt-layer');
+    const lib = ctx({ 'package.json': pkg({ module: './dist/index.js', files: ['dist'], dependencies: { '@nuxt/ui': '^4.0.0' } }), 'src/Table.vue': sfc('<UTable />') }, 'vue-spa');
+    expect(lib.packageKind).toBe('library');
+    const unbuild = ctx({ 'package.json': pkg({ private: true, devDependencies: { unbuild: '^3.0.0' } }), 'build.config.ts': 'export default {}', 'src/x.ts': 'export const a = 1' }, 'vue-spa');
+    expect(unbuild.packageKind).toBe('library');
+  });
+
+  it('keeps apps as apps, even when they declare entry points', () => {
+    const nuxtApp = ctx({ 'package.json': pkg({ private: true, dependencies: { nuxt: '^4.0.0' } }), 'nuxt.config.ts': 'export default defineNuxtConfig({})' });
+    expect(nuxtApp.packageKind).toBe('app');
+    // A module's playground has @nuxt/module-builder hoisted at the root, not src/module.ts.
+    const playground = ctx({ 'package.json': pkg({ devDependencies: { '@nuxt/module-builder': '^1.0.0', nuxt: '^4.0.0' } }), 'app.vue': sfc('<UApp />') });
+    expect(playground.packageKind).toBe('app');
+    const spa = ctx({ 'package.json': pkg({ main: './dist/index.js', files: ['dist'] }), 'src/main.ts': "createApp(App).mount('#app')" }, 'vue-spa');
+    expect(spa.packageKind).toBe('app');
+    const html = ctx({ 'package.json': pkg({ module: './dist/index.js' }), 'index.html': '<div id="app"></div>' }, 'vue-spa');
+    expect(html.packageKind).toBe('app');
+    expect(ctx({ 'src/App.vue': sfc('<div />') }, 'vue-spa').packageKind).toBe('app');
+    const electron = ctx({ 'package.json': pkg({ main: 'electron/main.js', files: ['dist', 'electron'], dependencies: { electron: '^38.0.0' } }), 'src/App.vue': sfc('<UApp />') }, 'vue-spa');
+    expect(electron.packageKind).toBe('app');
+    const aliased = ctx({ 'package.json': pkg({ main: './dist/index.js' }), 'renderer/main.ts': "import { createApp as mountVue } from 'vue'\nmountVue(App).mount('#app')" }, 'vue-spa');
+    expect(aliased.packageKind).toBe('app');
+  });
+
+  it('skips app-shell checks for a package and says why', async () => {
+    const files = {
+      'package.json': pkg({ main: './dist/module.mjs', devDependencies: { '@nuxt/module-builder': '^1.0.0', nuxt: '^4.0.0', '@nuxt/ui': '^4.0.0' } }),
+      'src/module.ts': 'export default defineNuxtModule({})',
+      'src/runtime/components/AutoForm.vue': sfc('<UForm :state="s"><UInput v-model="s.a" /></UForm>'),
+    };
+    const summary = await runAudit(ctx(files));
+    const byId = Object.fromEntries(summary.results.map((r) => [r.ruleId, r]));
+    for (const id of ['FOUNDATION_001', 'FOUNDATION_002', 'FOUNDATION_004', 'FOUNDATION_005', 'FOUNDATION_006']) {
+      expect(byId[id].notApplicable, id).toBe(true);
+    }
+    expect(summary.warnings.some((w) => w.includes('a Nuxt module'))).toBe(true);
+  });
+});
+
 describe('runner and scoring', () => {
   const rule = (id: string, kind: 'check' | 'suggestion', passed: boolean, category: Rule['category'] = 'forms', na = false): Rule => ({
     id,

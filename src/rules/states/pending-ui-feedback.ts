@@ -16,10 +16,15 @@ function callsAsync(handler: string | undefined, asyncNames: Set<string>): boole
 
 const PENDING_FLAG = /(loading|pending|busy|submitting|saving|processing|uploading)/i;
 
-function showsPending(el: ElementNode): boolean {
+function showsPending(el: ElementNode, inspectContent = false): boolean {
   if (getProp(el, 'loading') || getProp(el, 'loading-auto') || getProp(el, 'disabled')?.kind === 'bound') return true;
   // A bound prop driven by a pending flag (e.g. :icon="busy ? 'i-lucide-loader' : 'i-lucide-heart'").
-  return el.props.some((p: any) => p.type === 7 && p.name === 'bind' && PENDING_FLAG.test(p.exp?.content ?? ''));
+  if (el.props.some((p: any) => p.type === 7 && p.name === 'bind' && PENDING_FLAG.test(p.exp?.content ?? ''))) return true;
+  if (!inspectContent) return false;
+  // The button's own content switches on a pending flag (<UIcon v-else-if="state === 'pending'" class="animate-spin" />).
+  return (
+    findElements(el, (c) => c !== el && c.props.some((p: any) => p.type === 7 && ['if', 'else-if', 'show'].includes(p.name) && PENDING_FLAG.test(p.exp?.content ?? ''))).length > 0
+  );
 }
 
 export const pendingUiFeedbackRule: Rule = {
@@ -41,7 +46,7 @@ export const pendingUiFeedbackRule: Rule = {
       for (const { el } of findElements(file.templateAst, (e) => isTag(e, 'UButton'))) {
         if (!callsAsync(directiveExp(getEvent(el, 'click')), asyncNames)) continue;
         candidates++;
-        if (!showsPending(el)) violations.push(elementViolation(file, el, fix));
+        if (!showsPending(el, true)) violations.push(elementViolation(file, el, fix));
       }
 
       for (const { el: form } of findElements(file.templateAst, (e) => isTag(e, 'UForm'))) {
@@ -49,7 +54,7 @@ export const pendingUiFeedbackRule: Rule = {
         if (showsPending(form)) continue; // e.g. :disabled on the form
         for (const { el } of findElements(form, (e) => isTag(e, 'UButton') && getStaticProp(e, 'type') === 'submit')) {
           candidates++;
-          if (!showsPending(el)) violations.push(elementViolation(file, el, fix));
+          if (!showsPending(el, true)) violations.push(elementViolation(file, el, fix));
         }
       }
     }

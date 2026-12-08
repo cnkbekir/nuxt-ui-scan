@@ -10,6 +10,8 @@ const META_PATTERNS = [
   // Root and Vite multi-page entries (browser extensions: src/popup/index.html, src/options/index.html, …).
   '*.html',
   'src/**/*.html',
+  // WXT browser extensions: entrypoints/popup/index.html, entrypoints/options/index.html, …
+  'entrypoints/**/*.html',
   // Laravel + Inertia: the HTML shell (title, favicon) lives in a Blade view.
   'resources/views/**/*.blade.php',
   '**/*.css',

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { getScriptAst, walkAst } from './script.js';
-import type { AuditContext, FrameworkType, ParsedFile } from '../types/context.js';
+import type { AuditContext, FrameworkType, PackageKind, ParsedFile } from '../types/context.js';
 import { parseFile, scanFiles } from './parser.js';
 
 export interface CreateContextOptions {
@@ -61,6 +61,7 @@ export function buildContext(root: string, files: ParsedFile[], frameworkOverrid
     isNuxt: framework === 'nuxt',
     nuxtUiMajor: detectNuxtUiMajor(packageJson),
     nuxtLayers: detectExternalLayers(files),
+    packageKind: detectPackageKind(files, packageJson, framework === 'nuxt'),
     packageJson,
     getFilesByPattern(pattern: string | RegExp): ParsedFile[] {
       if (typeof pattern === 'string') {
@@ -80,6 +81,50 @@ function detectFramework(files: ParsedFile[], pkg: Record<string, any> | undefin
   if (hasNuxtConfig || hasNuxtDep) return 'nuxt';
   if (hasVueDep || vueCount > 0) return 'vue-spa';
   return 'unknown';
+}
+
+const NUXT_CONFIG = /^nuxt\.config\.(ts|js|mjs|cjs|mts)$/i;
+const APP_ENTRY = /\bcreate(SSR|Inertia)?App\s*\(|\bViteSSG\s*\(|\.mount\s*\(\s*['"`#]/;
+/** Desktop shells always host an app, whatever their package.json main says. */
+const APP_SHELL_DEPS = ['electron', '@tauri-apps/api', '@tauri-apps/cli', '@capacitor/core', '@ionic/vue'];
+const LIBRARY_BUILD = /^(build|tsdown|tsup|unbuild)\.config\.(ts|js|mjs|cjs|mts)$/i;
+
+/** The package.json entry points: main, module and every string in exports. */
+function entryPoints(pkg: Record<string, any>): string[] {
+  const out: string[] = [];
+  const collect = (v: unknown) => {
+    if (typeof v === 'string') out.push(v);
+    else if (v && typeof v === 'object') Object.values(v).forEach(collect);
+  };
+  collect(pkg.main);
+  collect(pkg.module);
+  collect(pkg.exports);
+  return out;
+}
+
+/**
+ * Tells an app from a package that an app consumes, whose app shell (UApp, error page, favicon, 404, metadata)
+ * belongs to that app:
+ * - a Nuxt module: built with @nuxt/module-builder and has src/module.*;
+ * - a Nuxt layer: package.json main/exports points at its nuxt.config;
+ * - a Vue library: never creates an app (no createApp/createSSRApp/createInertiaApp, no index.html)
+ *   and is published or built as a package (main/module/exports/files, or a build/tsdown/tsup config).
+ */
+export function detectPackageKind(files: ParsedFile[], pkg: Record<string, any> | undefined, isNuxt: boolean): PackageKind {
+  if (!pkg) return 'app';
+  const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+  if (deps['@nuxt/module-builder'] && files.some((f) => /^src\/module\.(ts|js|mjs|mts)$/.test(f.relativePath))) return 'nuxt-module';
+  if (entryPoints(pkg).some((e) => NUXT_CONFIG.test(e.replace(/^\.\//, '')))) return 'nuxt-layer';
+  if (isNuxt) return 'app';
+  if (APP_SHELL_DEPS.some((d) => deps[d])) return 'app';
+
+  const createsApp =
+    files.some((f) => f.kind === 'html' && /(^|\/)index\.html$/.test(f.relativePath)) ||
+    files.some((f) => f.scripts.some((b) => APP_ENTRY.test(b.content)));
+  if (createsApp) return 'app';
+  const packaged =
+    entryPoints(pkg).length > 0 || Array.isArray(pkg.files) || files.some((f) => LIBRARY_BUILD.test(f.relativePath));
+  return packaged ? 'library' : 'app';
 }
 
 /**

@@ -37,6 +37,15 @@ function isThemeSafe(style: string): boolean {
   );
 }
 
+/** Inside an <svg> drawing, but not in HTML embedded through <foreignObject>. */
+function inSvgArtwork(ancestors: Array<{ tag: string }>): boolean {
+  for (let i = ancestors.length - 1; i >= 0; i--) {
+    if (ancestors[i].tag === 'foreignObject') return false;
+    if (ancestors[i].tag === 'svg') return true;
+  }
+  return false;
+}
+
 export const noInlineStylesRule: Rule = {
   id: ID,
   name: 'No Static Inline Styles',
@@ -50,7 +59,9 @@ export const noInlineStylesRule: Rule = {
     const violations: RuleViolation[] = [];
 
     for (const file of files) {
-      for (const { el } of findElements(file.templateAst, (e) => getProp(e, 'style')?.kind === 'static')) {
+      // Shapes inside an <svg> carry their artwork's fills and strokes (often exported from a design tool).
+      const styled = findElements(file.templateAst, (e, ancestors) => getProp(e, 'style')?.kind === 'static' && !inSvgArtwork(ancestors));
+      for (const { el } of styled) {
         const style = getProp(el, 'style')!.value ?? '';
         if (isThemeSafe(style)) continue;
         violations.push(elementViolation(file, el, 'Replace the inline style with Tailwind classes (or the component ui prop).', `style="${style}"`));

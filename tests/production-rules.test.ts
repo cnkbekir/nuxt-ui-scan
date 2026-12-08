@@ -74,6 +74,30 @@ describe('PRODUCTION_001 Nitro server code (#16)', () => {
   });
 });
 
+describe('PRODUCTION_001 logging helpers', () => {
+  it("allows console calls inside the app's own log helpers, not in other functions", async () => {
+    const logger = `export async function logDebug(message: string) {
+  console.debug(message)
+  await invoke('log_debug', { message })
+}
+export const logTrace = (m: string) => console.trace(m)
+export function createLogger() { return { debug: (m) => console.debug(m) } }`;
+    expect((await run(noConsoleLogsRule, { 'src/features/log/ipc.ts': logger }, 'vue-spa')).passed).toBe(true);
+    expect((await run(noConsoleLogsRule, { 'src/save.ts': 'export function save(x) { console.log(x) }' }, 'vue-spa')).passed).toBe(false);
+    const nested = `export function useActivityLogger() {
+  async function syncRemote() {
+    const res = await $fetch('/api/activity')
+    console.log('debug response:', res)
+  }
+  return { syncRemote }
+}`;
+    expect((await run(noConsoleLogsRule, { 'src/composables/activity.ts': nested }, 'vue-spa')).passed).toBe(false);
+    for (const fn of ['catalog', 'login', 'logout', 'logEvent']) {
+      expect((await run(noConsoleLogsRule, { 'src/a.ts': `export function ${fn}(x) { console.log(x) }` }, 'vue-spa')).passed, fn).toBe(false);
+    }
+  });
+});
+
 describe('PRODUCTION_001 file scope', () => {
   it('ignores console output of CLI tools in cli/ and bin/', async () => {
     const r = await run(noConsoleLogsRule, {
@@ -152,6 +176,17 @@ describe('PRODUCTION_004 NuxtImg suggestion (nuxt only)', () => {
     const r = await run(nuxtImageUsedRule, { 'app.vue': sfc('<img src="/a.png" alt="a">') }, 'nuxt');
     expect(r.passed).toBe(false);
     expect(r.violations).toHaveLength(1);
+  });
+});
+
+describe('PRODUCTION_005 vector artwork', () => {
+  it('ignores fills on shapes inside an <svg>, not on the svg or HTML elements', async () => {
+    const logo = '<svg viewBox="0 0 24 24"><g><polygon points="1 2 3" style="fill: #4285f4" /><path d="M0 0" style="stroke: #669df6" /></g></svg>';
+    expect((await runTemplate(noInlineStylesRule, logo)).passed).toBe(true);
+    expect((await runTemplate(noInlineStylesRule, '<svg style="width: 24px"><path d="M0 0" /></svg>')).passed).toBe(false);
+    const html = '<svg viewBox="0 0 200 100"><foreignObject width="200" height="100"><div style="background-color: #fff">Label</div></foreignObject></svg>';
+    expect((await runTemplate(noInlineStylesRule, html)).passed).toBe(false);
+    expect((await runTemplate(noInlineStylesRule, '<div style="color: #f00">x</div>')).passed).toBe(false);
   });
 });
 

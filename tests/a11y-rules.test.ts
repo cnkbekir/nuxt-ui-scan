@@ -103,6 +103,14 @@ describe('A11Y_003 form control labels', () => {
   });
 });
 
+describe('A11Y_003 controls hidden from assistive tech', () => {
+  it('skips a visual-only control with aria-hidden and tabindex="-1", not one that stays focusable', async () => {
+    const hidden = '<button @click="t = !t"><USwitch :model-value="t" tabindex="-1" aria-hidden="true" class="pointer-events-none" /><span>Include stats</span></button>';
+    expect((await runTemplate(formFieldLabelingRule, hidden)).passed).toBe(true);
+    expect((await runTemplate(formFieldLabelingRule, '<USwitch v-model="t" aria-hidden="true" />')).passed).toBe(false);
+  });
+});
+
 describe('A11Y_003 label components', () => {
   it('accepts <ULabel for> / <Label for> targeting the control id', async () => {
     const r = await runTemplate(
@@ -210,6 +218,53 @@ describe('A11Y_006 CSS focus styles', () => {
   it('ignores the decorative tab indicator slot in :ui', async () => {
     const r = await runTemplate(focusVisiblePresentRule, `<UTabs :items="items" :ui="{ indicator: 'focus:outline-none rounded' }" />`);
     expect(r.passed).toBe(true);
+  });
+});
+
+describe('A11Y_006 element and global focus rules', () => {
+  it('ignores elements that cannot take focus, but not focusable ones', async () => {
+    expect((await runTemplate(focusVisiblePresentRule, '<h1 class="text-5xl focus:outline-none">{{ name }}</h1>')).passed).toBe(true);
+    expect((await runTemplate(focusVisiblePresentRule, '<div tabindex="0" class="outline-none">x</div>')).passed).toBe(false);
+    expect((await runTemplate(focusVisiblePresentRule, '<div contenteditable class="outline-none">x</div>')).passed).toBe(false);
+    expect((await runTemplate(focusVisiblePresentRule, '<div v-bind="attrs" class="outline-none">x</div>')).passed).toBe(false);
+  });
+
+  it('accepts *:focus-visible / tag:focus-visible rules, including @apply bodies', async () => {
+    const tpl = '<template><button class="outline-none">x</button></template>';
+    const universal = await run(focusVisiblePresentRule, {
+      'app/components/Bar.vue': tpl,
+      'app/assets/css/main.css': '*:focus-visible {\n  @apply outline-none ring-2 ring-(--ui-primary)/30;\n}',
+    });
+    expect(universal.passed).toBe(true);
+    const byTag = await run(focusVisiblePresentRule, { 'app/components/Bar.vue': tpl, 'app/assets/css/main.css': 'button:focus-visible { outline: 2px solid var(--ui-primary); }' });
+    expect(byTag.passed).toBe(true);
+    const otherTag = await run(focusVisiblePresentRule, { 'app/components/Bar.vue': tpl, 'app/assets/css/main.css': 'a:focus-visible { outline: 2px solid red; }' });
+    expect(otherTag.passed).toBe(false);
+    const removesOnly = await run(focusVisiblePresentRule, { 'app/components/Bar.vue': tpl, 'app/assets/css/main.css': '*:focus { @apply outline-none; }' });
+    expect(removesOnly.passed).toBe(false);
+    const hasOnly = await run(focusVisiblePresentRule, { 'app/components/Bar.vue': tpl, 'app/assets/css/main.css': '.card:has(input:focus-visible) { outline: 2px solid red; }' });
+    expect(hasOnly.passed).toBe(false);
+  });
+
+  it('does not credit scoped, attribute or non-drawing global rules', async () => {
+    const tpl = '<template><button class="outline-none">x</button></template>';
+    for (const css of [
+      '.card button:focus-visible { outline: 2px solid blue; }',
+      '.sidebar :focus-visible { outline: 2px solid blue; }',
+      'button[data-kb]:focus-visible { outline: 2px solid; }',
+      'button:focus-within { outline: 2px solid; }',
+      'button:focus-visible { @apply outline-offset-2; }',
+      'button:focus-visible { @apply ring-offset-2 bg-no-repeat; }',
+      'button:focus-visible { @apply hover:ring-2; }',
+    ]) {
+      expect((await run(focusVisiblePresentRule, { 'app/components/Bar.vue': tpl, 'app/assets/css/main.css': css })).passed, css).toBe(false);
+    }
+  });
+
+  it('reads tabIndex / contentEditable in any case', async () => {
+    expect((await runTemplate(focusVisiblePresentRule, '<div tabIndex="0" class="outline-none" @keydown.enter="go">Go</div>')).passed).toBe(false);
+    expect((await runTemplate(focusVisiblePresentRule, '<div :tabIndex="0" class="outline-none">Go</div>')).passed).toBe(false);
+    expect((await runTemplate(focusVisiblePresentRule, '<p contentEditable="true" class="outline-none">Go</p>')).passed).toBe(false);
   });
 });
 

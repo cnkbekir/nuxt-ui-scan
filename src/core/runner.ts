@@ -40,13 +40,15 @@ export async function runAudit(ctx: AuditContext, options?: RunAuditOptions | Ru
   }
 
   const layerSkipped: string[] = [];
+  const packageSkipped: string[] = [];
 
   for (const rule of rulesToRun) {
     try {
       const res = await rule.check(ctx);
-      if (rule.layerProvidable && !res.passed && ctx.nuxtLayers.length > 0) {
-        // The missing piece may come from the layer, which is not scanned: don't guess.
-        layerSkipped.push(rule.id);
+      if (rule.layerProvidable && !res.passed && (ctx.nuxtLayers.length > 0 || ctx.packageKind !== 'app')) {
+        // The missing piece may come from the layer, which is not scanned, or from the app that consumes
+        // this module / layer / library: don't guess.
+        (ctx.packageKind !== 'app' ? packageSkipped : layerSkipped).push(rule.id);
         results.push({ ruleId: rule.id, kind: rule.kind, passed: true, confidence: 'low', violations: [], notApplicable: true });
         continue;
       }
@@ -69,6 +71,13 @@ export async function runAudit(ctx: AuditContext, options?: RunAuditOptions | Ru
   if (layerSkipped.length > 0) {
     warnings.push(
       `Extends Nuxt layer ${ctx.nuxtLayers.join(', ')}: skipped ${layerSkipped.join(', ')}, which the layer may provide.`
+    );
+  }
+
+  if (packageSkipped.length > 0) {
+    const what = { 'nuxt-module': 'a Nuxt module', 'nuxt-layer': 'a Nuxt layer', library: 'a component library', app: 'an app' }[ctx.packageKind];
+    warnings.push(
+      `This package looks like ${what}: skipped ${packageSkipped.join(', ')}, which the consuming app provides.`
     );
   }
 

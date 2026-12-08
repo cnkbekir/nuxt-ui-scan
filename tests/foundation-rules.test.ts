@@ -100,6 +100,26 @@ describe('FOUNDATION_004 favicon present', () => {
   });
 });
 
+describe('browser extensions and render functions', () => {
+  it('accepts UApp rendered with h()', async () => {
+    const kit = "import { UApp } from '@nuxt/ui/components'\nexport const wrap = (c) => h(UApp, null, () => h(c))";
+    expect((await run(uAppExistsRule, { 'src/kits/nuxtUi.ts': kit, 'src/Demo.vue': sfc('<div />') }, 'vue-spa')).passed).toBe(true);
+    const testOnly = { 'tests/MyDialog.test.ts': 'mount({ render: () => h(UApp, () => h(MyDialog)) })', 'src/App.vue': sfc('<div />', '// h(UApp, () => h(App))') };
+    expect((await run(uAppExistsRule, testOnly, 'vue-spa')).passed).toBe(false);
+  });
+
+  it('does not ask an extension for a favicon, and reads titles from WXT entrypoints', async () => {
+    const pkg = JSON.stringify({ dependencies: { vue: '^3.5.0', '@nuxt/ui': '^4.0.0' }, devDependencies: { wxt: '^0.20.0' } });
+    expect((await run(faviconPresentRule, { 'package.json': pkg, 'entrypoints/popup/App.vue': sfc('<UApp />') }, 'vue-spa')).notApplicable).toBe(true);
+    const title = await run(metadataConfiguredRule, {
+      'package.json': pkg,
+      'entrypoints/popup/index.html': '<html><head><title>Popup</title></head><body><div id="app"></div></body></html>',
+      'entrypoints/popup/App.vue': sfc('<UApp />'),
+    }, 'vue-spa');
+    expect(title.passed).toBe(true);
+  });
+});
+
 describe('FOUNDATION_005 404 page', () => {
   it('passes with catch-all page, Nuxt error.vue, or SPA router catchAll', async () => {
     expect((await run(notFoundPageRule, { 'pages/[...slug].vue': sfc('<div />') }, 'nuxt')).passed).toBe(true);
@@ -110,6 +130,17 @@ describe('FOUNDATION_005 404 page', () => {
   it('fails when missing', async () => {
     expect((await run(notFoundPageRule, { 'app.vue': sfc('<div />') }, 'nuxt')).passed).toBe(false);
     expect((await run(notFoundPageRule, { 'src/router/index.ts': 'const routes = []' }, 'vue-spa')).passed).toBe(false);
+  });
+
+  it('does not apply to an SPA without a client router (widget, extension popup)', async () => {
+    // vue-router is installed as @nuxt/ui's peer, but the popup never creates a router.
+    const popup = JSON.stringify({ dependencies: { vue: '^3.5.0', '@nuxt/ui': '^4.0.0', 'vue-router': '^4.5.0', wxt: '^0.20.0' } });
+    expect((await run(notFoundPageRule, { 'package.json': popup, 'entrypoints/popup/App.vue': sfc('<UApp />') }, 'vue-spa')).notApplicable).toBe(true);
+    const shared = { 'package.json': popup, 'src/App.vue': sfc('<component :is="RouterView" />', "import { RouterView } from 'vue-router'") };
+    expect((await run(notFoundPageRule, shared, 'vue-spa')).passed).toBe(false);
+    const routed = JSON.stringify({ dependencies: { vue: '^3.5.0', 'vue-router': '^4.5.0' } });
+    const router = "export default createRouter({ history: createWebHistory(), routes: [{ path: '/', component: Home }] })";
+    expect((await run(notFoundPageRule, { 'package.json': routed, 'src/router/index.ts': router }, 'vue-spa')).passed).toBe(false);
   });
 });
 
