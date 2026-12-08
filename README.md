@@ -290,33 +290,9 @@ console.log(`Total Score: ${summary.totalScore}/100 (Grade ${summary.grade})`);
 
 ---
 
-## 🧱 Development & Releasing
+## 🧱 Contributing
 
-```bash
-# Clone the repository
-git clone https://github.com/cnkbekir/nuxt-ui-scan.git
-cd nuxt-ui-scan
-
-# Install dependencies
-pnpm install
-
-# Run build
-pnpm build
-
-# Run unit tests (Vitest)
-pnpm test
-
-# Test CLI locally
-node bin/nuxt-ui-scan.js .
-
-# Docs site (Nuxt UI, deployed to GitHub Pages from main)
-pnpm build && cd docs && pnpm install && pnpm dev
-```
-
-Rule pages on the docs site are generated from the rule metadata in `src/rules/` plus the notes in `src/rules/notes.json` (also served by the MCP `explain_rule` tool and published as `llms.txt` / Markdown pages). When you add a rule, add its entry there too; a test fails otherwise.
-
-For release workflows and version management instructions, see [CONTRIBUTING.md](CONTRIBUTING.md).
-
+Development setup, adding rules and the release process are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 

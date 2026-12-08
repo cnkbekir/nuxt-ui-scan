@@ -28,6 +28,19 @@ Thank you for your interest in contributing to `nuxt-ui-scan`! We welcome contri
    pnpm test
    ```
 
+5. **Try the CLI and MCP server locally**
+   ```bash
+   node bin/nuxt-ui-scan.js .     # scan this repo
+   node bin/nuxt-ui-scan.js mcp   # stdio MCP server
+   ```
+   Run `npx nuxt-ui-scan mcp` from outside this repo: inside it, npx resolves the local package and fails with `command not found`.
+
+6. **Docs site** (Nuxt UI, deployed to GitHub Pages from `main`)
+   ```bash
+   pnpm build && cd docs && pnpm install && pnpm dev
+   ```
+   Rule pages, `llms.txt`, `llms-full.txt`, the per-rule `.md` files and `RULES.md` are generated from `src/rules/` and `src/rules/notes.json` by `docs/scripts/export-rules.mjs`. After changing rules or notes run `pnpm build && pnpm --dir docs export-rules` and commit `RULES.md` (CI fails if it is stale).
+
 ---
 
 ## 📐 Adding a New Audit Rule
@@ -111,23 +124,19 @@ Releases are automated via GitHub Actions and **NPM Trusted Publishers (OIDC)**.
 
 ### How to Publish a New Version:
 
-1. **Bump Version**:
-   Update version field in `package.json` and `src/cli.ts`.
-
-2. **Commit and Push Changes**:
+1. **Bump the version on a branch and open a PR**:
    ```bash
-   git add package.json src/cli.ts
-   git commit -m "bump: version 0.2.0"
-   git push origin main
+   git checkout -b chore/release-x.y.z
+   npm version minor --no-git-tag-version   # or patch / major; also syncs plugin/ via the "version" script
+   ```
+   Set the same version in `server.json` (`version` and `packages[0].version`), commit as `chore(release): prepare vX.Y.Z`, and merge the PR once CI is green.
+
+2. **Publish a GitHub Release** with tag `vX.Y.Z` targeting `main`:
+   ```bash
+   gh release create vX.Y.Z --target main --title vX.Y.Z --notes-file notes.md
    ```
 
-3. **Publish GitHub Release**:
-   - Go to [GitHub Releases](https://github.com/cnkbekir/nuxt-ui-scan/releases).
-   - Click **Draft a new release**.
-   - Create a tag matching the version (e.g. `v0.2.0`).
-   - Click **Publish release**.
-
-The GitHub Actions [.github/workflows/publish.yml](.github/workflows/publish.yml) workflow will automatically build, test, and publish the new version to NPM with `--provenance` verification.
+[`publish.yml`](.github/workflows/publish.yml) then tests, builds and publishes to npm with `--provenance`, publishes `server.json` to the official MCP Registry (`io.github.cnkbekir/nuxt-ui-scan`, GitHub OIDC), and moves the major tag (`v0`) used by the GitHub Action.
 
 ---
 
