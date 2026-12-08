@@ -6,7 +6,35 @@ import { elementLine, findElements, getProp, isTag, normalizeTag, templateFiles 
 import { isNonProductionFile } from '../rules/helpers.js';
 import { detectInputTypeHint } from '../rules/forms/input-types-present.js';
 import { findBareVModel, OVERLAY_V_MODEL_TAGS } from '../rules/interaction/overlay-v-model-open.js';
-import { RAW_COLOR_MAP } from '../rules/production/semantic-ui-color.js';
+import { RAW_COLOR_MAP, semanticUiColorRule } from '../rules/production/semantic-ui-color.js';
+import { overlayVModelOpenRule } from '../rules/interaction/overlay-v-model-open.js';
+import { inputTypesPresentRule } from '../rules/forms/input-types-present.js';
+import { noConsoleLogsRule } from '../rules/production/no-console-logs.js';
+import { selectRules } from './runner.js';
+import type { Rule, RuleResult } from '../types/rule.js';
+
+/** Rules with an auto-fix. */
+const FIXABLE_RULES: Rule[] = [overlayVModelOpenRule, semanticUiColorRule, inputTypesPresentRule, noConsoleLogsRule];
+
+/**
+ * Where each fixable rule reports a violation (`filePath:line`). The fixer only edits those places, so every
+ * exemption a rule has (Nitro server logs, logging helpers, registered theme colors, framework and Nuxt UI version
+ * gating, --ignore) applies to its fix too, and the two cannot drift apart.
+ */
+function reportedLocations(ctx: AuditContext, ignoreRules: string[]): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  for (const rule of selectRules(ctx, FIXABLE_RULES, ignoreRules)) {
+    let res: RuleResult;
+    try {
+      res = rule.check(ctx) as RuleResult;
+    } catch {
+      continue; // a crashing rule fixes nothing
+    }
+    if (!res || typeof (res as any).then === 'function' || res.notApplicable) continue;
+    out.set(rule.id, new Set(res.violations.map((v) => `${v.filePath}:${v.line ?? ''}`)));
+  }
+  return out;
+}
 
 export interface FixEdit {
   start: number;
@@ -156,8 +184,11 @@ export function computeFixes(ctx: AuditContext, ignoreRules: string[] = []): Fil
     ignoreSet.add('PRODUCTION_006');
   }
   const byFile = new Map<string, FileFixResult>();
+  const reported = reportedLocations(ctx, [...ignoreSet]);
+  for (const id of ['INTERACTION_006', 'PRODUCTION_006', 'FORMS_003', 'PRODUCTION_001']) if (!reported.has(id)) ignoreSet.add(id);
 
-  const addEdits = (file: ParsedFile, newEdits: FixEdit[]) => {
+  const addEdits = (file: ParsedFile, candidates: FixEdit[]) => {
+    const newEdits = candidates.filter((e) => reported.get(e.ruleId)?.has(`${file.filePath}:${e.line}`));
     if (newEdits.length === 0) return;
     let entry = byFile.get(file.filePath);
     if (!entry) {

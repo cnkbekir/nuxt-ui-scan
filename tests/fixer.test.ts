@@ -84,3 +84,45 @@ describe('auto-fixer', () => {
     }
   });
 });
+
+describe('auto-fixer only edits what the rules report (#19)', () => {
+  const nuxtPkg = JSON.stringify({ dependencies: { nuxt: '^4.0.0', '@nuxt/ui': '^4.0.0' } });
+
+  it('leaves console.log in Nitro server code alone, as PRODUCTION_001 does', () => {
+    const files = {
+      'package.json': nuxtPkg,
+      'nuxt.config.ts': "export default defineNuxtConfig({ modules: ['@nuxt/ui'] })",
+      'server/api/purge.post.ts': [
+        'export default defineEventHandler(async (event) => {',
+        '  const options = await readBody(event)',
+        "  // Structured log line picked up by the platform's log drain",
+        "  console.log('[purge]', JSON.stringify(options))",
+        '  setResponseStatus(event, 204)',
+        '  return null',
+        '})',
+        '',
+      ].join('\n'),
+    };
+    expect(computeFixes(ctx(files))).toHaveLength(0);
+    // Debug-only calls there are reported, so they are still fixed.
+    const withTable = { ...files, 'server/api/rows.get.ts': 'export default defineEventHandler(() => {\n  console.table(rows)\n  return rows\n})\n' };
+    expect(computeFixes(ctx(withTable)).map((f) => f.relativePath)).toEqual(['server/api/rows.get.ts']);
+  });
+
+  it("leaves the app's logging helpers and registered theme colors alone", () => {
+    const logger = 'export async function logDebug(message: string) {\n  console.debug(message)\n  await invoke("log_debug", { message })\n}\n';
+    expect(computeFixes(ctx({ 'src/log.ts': logger }, 'vue-spa'))).toHaveLength(0);
+    const colors = {
+      'package.json': nuxtPkg,
+      'nuxt.config.ts': "export default defineNuxtConfig({ modules: ['@nuxt/ui'], ui: { theme: { colors: ['gray'] } } })",
+      'app/components/A.vue': sfc('  <UButton color="gray" label="Cancel" />'),
+    };
+    expect(computeFixes(ctx(colors))).toHaveLength(0);
+  });
+
+  it('applies no fix for an ignored rule', () => {
+    const app = { 'src/util.ts': 'export function run() {\n  console.log("x")\n}\n' };
+    expect(computeFixes(ctx(app, 'vue-spa'))).toHaveLength(1);
+    expect(computeFixes(ctx(app, 'vue-spa'), ['PRODUCTION_001'])).toHaveLength(0);
+  });
+});
