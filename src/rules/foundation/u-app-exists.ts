@@ -10,6 +10,7 @@ export const uAppExistsRule: Rule = {
   name: 'UApp Wrapper',
   category: 'foundation',
   kind: 'check',
+  minNuxtUi: 3,
   weight: 15,
   description: 'The app root must be wrapped in <UApp>; toasts, tooltips, modals and global config depend on it.',
   check: (ctx: AuditContext): RuleResult => {

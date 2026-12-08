@@ -10,6 +10,7 @@ export const nuxtUiCssImportRule: Rule = {
   name: 'Nuxt UI CSS Import Configured',
   category: 'foundation',
   kind: 'check',
+  minNuxtUi: 3,
   weight: 8,
   description: 'Nuxt UI v3/v4 requires @import "@nuxt/ui" in your main CSS entry so component theme tokens and styles are generated.',
   check: (ctx: AuditContext): RuleResult => {

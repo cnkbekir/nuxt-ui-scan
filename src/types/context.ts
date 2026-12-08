@@ -46,6 +46,8 @@ export interface AuditContext {
   tsFiles: ParsedFile[];
   framework: FrameworkType;
   isNuxt: boolean;
+  /** Major version of @nuxt/ui from package.json (e.g. 2, 3, 4), or undefined when it cannot be read. */
+  nuxtUiMajor?: number;
   /** Parsed root package.json, if present. */
   packageJson?: Record<string, any>;
   getFilesByPattern: (pattern: string | RegExp) => ParsedFile[];

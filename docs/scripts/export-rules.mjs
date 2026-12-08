@@ -36,6 +36,7 @@ const data = rules.map((r) => ({
   weight: r.weight,
   framework: r.framework ?? 'all',
   description: r.description,
+  minNuxtUi: r.minNuxtUi ?? null,
 }));
 write('app/data/rules.json', JSON.stringify(data, null, 2) + '\n');
 write('app/data/rule-notes.json', JSON.stringify(ruleNotes, null, 2) + '\n');
@@ -97,7 +98,7 @@ function ruleMarkdown(r, headingLevel = 1) {
   const lines = [
     `${h} ${r.id}: ${r.name}`,
     '',
-    `Category: ${label(r.category)} · Kind: ${kind} · Framework: ${r.framework ?? 'all'} · Page: ${SITE_URL}/rules/${ruleSlug(r.id)}`,
+    `Category: ${label(r.category)} · Kind: ${kind} · Framework: ${r.framework ?? 'all'}${r.minNuxtUi ? ` · Nuxt UI: v${r.minNuxtUi}+` : ''} · Page: ${SITE_URL}/rules/${ruleSlug(r.id)}`,
     '',
     codeTags(r.description),
   ];

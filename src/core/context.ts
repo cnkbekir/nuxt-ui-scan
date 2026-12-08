@@ -58,6 +58,7 @@ export function buildContext(root: string, files: ParsedFile[], frameworkOverrid
     tsFiles,
     framework,
     isNuxt: framework === 'nuxt',
+    nuxtUiMajor: detectNuxtUiMajor(packageJson),
     packageJson,
     getFilesByPattern(pattern: string | RegExp): ParsedFile[] {
       if (typeof pattern === 'string') {
@@ -77,4 +78,22 @@ function detectFramework(files: ParsedFile[], pkg: Record<string, any> | undefin
   if (hasNuxtConfig || hasNuxtDep) return 'nuxt';
   if (hasVueDep || vueCount > 0) return 'vue-spa';
   return 'unknown';
+}
+
+/**
+ * Reads the @nuxt/ui major version from a dependency range such as "^2.14.2", "4.10.0" or "npm:@nuxt/ui@^3".
+ * Nuxt UI Pro v1 shipped on top of Nuxt UI v2, so a project with only "@nuxt/ui-pro": "^1" counts as v2.
+ * Returns undefined for ranges without a version (workspace:*, latest, git URLs) so no rule is skipped by mistake.
+ */
+export function detectNuxtUiMajor(pkg: Record<string, any> | undefined): number | undefined {
+  const deps = { ...(pkg?.dependencies ?? {}), ...(pkg?.devDependencies ?? {}) };
+  const major = (spec: unknown) => {
+    const m = typeof spec === 'string' ? /^(?:npm:@nuxt\/ui(?:-pro)?@)?[\^~>=<v\s]*(\d+)\./.exec(spec.trim()) : null;
+    return m ? Number(m[1]) : undefined;
+  };
+  const ui = major(deps['@nuxt/ui']);
+  if (ui !== undefined) return ui;
+  const pro = major(deps['@nuxt/ui-pro']);
+  if (pro === undefined) return undefined;
+  return pro === 1 ? 2 : pro;
 }

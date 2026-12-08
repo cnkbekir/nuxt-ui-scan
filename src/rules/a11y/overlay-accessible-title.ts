@@ -11,6 +11,7 @@ export const overlayAccessibleTitleRule: Rule = {
   name: 'Overlays Have Accessible Titles',
   category: 'accessibility',
   kind: 'check',
+  minNuxtUi: 3,
   weight: 8,
   description: '<UModal>, <UDrawer> and <USlideover> require a title (or #title / #header / #content slot) for Reka UI DialogTitle accessibility.',
   check: (ctx: AuditContext): RuleResult => {

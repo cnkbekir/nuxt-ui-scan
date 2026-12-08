@@ -37,6 +37,7 @@ export const semanticUiColorRule: Rule = {
   name: 'Semantic Nuxt UI Color Props',
   category: 'production',
   kind: 'check',
+  minNuxtUi: 3,
   weight: 6,
   description: 'Nuxt UI v3/v4 color props use semantic aliases (primary, secondary, success, info, warning, error, neutral) instead of raw Tailwind palette names.',
   check: (ctx: AuditContext): RuleResult => {
