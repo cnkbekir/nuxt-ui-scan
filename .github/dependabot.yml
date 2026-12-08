@@ -1,0 +1,20 @@
+version: 2
+updates:
+  # Tracks new Nuxt UI releases. The CLI has no runtime dependency on @nuxt/ui, so this
+  # watches the docs site (a Nuxt UI app). Each release opens a PR; CI then runs the
+  # scanner against the docs built with the new version. Review the release notes for
+  # renamed/new components and props that the rules in src/rules/ hard-code.
+  - package-ecosystem: npm
+    directory: /docs
+    schedule:
+      interval: daily
+    allow:
+      - dependency-name: "@nuxt/ui"
+      - dependency-name: "@nuxt/ui-pro"
+    assignees:
+      - cnkbekir
+    labels:
+      - nuxt-ui-release
+    commit-message:
+      prefix: "chore(docs)"
+    open-pull-requests-limit: 3
