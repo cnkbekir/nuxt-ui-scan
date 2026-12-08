@@ -8,12 +8,12 @@
     "source": "github"
   },
   "websiteUrl": "https://cnkbekir.github.io/nuxt-ui-scan/",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "nuxt-ui-scan",
-      "version": "0.6.4",
+      "version": "0.6.5",
       "transport": {
         "type": "stdio"
       },
