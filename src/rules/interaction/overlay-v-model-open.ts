@@ -28,6 +28,7 @@ export const overlayVModelOpenRule: Rule = {
   name: 'Overlays Bind v-model:open',
   category: 'interaction',
   kind: 'check',
+  minNuxtUi: 3,
   weight: 10,
   description: 'Nuxt UI v3/v4 overlay components bind visibility via v-model:open rather than bare v-model.',
   check: (ctx: AuditContext): RuleResult => {

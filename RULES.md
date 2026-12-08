@@ -15,7 +15,7 @@
 
 ### FOUNDATION_001: UApp Wrapper
 
-Category: Foundation · Kind: scored check (weight 15) · Framework: all · Page: https://cnkbekir.github.io/nuxt-ui-scan/rules/foundation-001
+Category: Foundation · Kind: scored check (weight 15) · Framework: all · Nuxt UI: v3+ · Page: https://cnkbekir.github.io/nuxt-ui-scan/rules/foundation-001
 
 The app root must be wrapped in `<UApp>`; toasts, tooltips, modals and global config depend on it.
 
@@ -278,7 +278,7 @@ Ignore: `npx nuxt-ui-scan --ignore FOUNDATION_007` or `"ignoreRules": ["FOUNDATI
 
 ### FOUNDATION_008: Nuxt UI CSS Import Configured
 
-Category: Foundation · Kind: scored check (weight 8) · Framework: all · Page: https://cnkbekir.github.io/nuxt-ui-scan/rules/foundation-008
+Category: Foundation · Kind: scored check (weight 8) · Framework: all · Nuxt UI: v3+ · Page: https://cnkbekir.github.io/nuxt-ui-scan/rules/foundation-008
 
 Nuxt UI v3/v4 requires @import "@nuxt/ui" in your main CSS entry so component theme tokens and styles are generated.
 
@@ -740,7 +740,7 @@ Ignore: `npx nuxt-ui-scan --ignore INTERACTION_005` or `"ignoreRules": ["INTERAC
 
 ### INTERACTION_006: Overlays Bind v-model:open
 
-Category: Interaction · Kind: scored check (weight 10) · Framework: all · Page: https://cnkbekir.github.io/nuxt-ui-scan/rules/interaction-006
+Category: Interaction · Kind: scored check (weight 10) · Framework: all · Nuxt UI: v3+ · Page: https://cnkbekir.github.io/nuxt-ui-scan/rules/interaction-006
 
 Nuxt UI v3/v4 overlay components bind visibility via v-model:open rather than bare v-model.
 
@@ -1224,7 +1224,7 @@ Ignore: `npx nuxt-ui-scan --ignore A11Y_007` or `"ignoreRules": ["A11Y_007"]` in
 
 ### A11Y_008: Overlays Have Accessible Titles
 
-Category: Accessibility · Kind: scored check (weight 8) · Framework: all · Page: https://cnkbekir.github.io/nuxt-ui-scan/rules/a11y-008
+Category: Accessibility · Kind: scored check (weight 8) · Framework: all · Nuxt UI: v3+ · Page: https://cnkbekir.github.io/nuxt-ui-scan/rules/a11y-008
 
 `<UModal>`, `<UDrawer>` and `<USlideover>` require a title (or #title / #header / #content slot) for Reka UI DialogTitle accessibility.
 
@@ -1434,7 +1434,7 @@ Ignore: `npx nuxt-ui-scan --ignore PRODUCTION_003` or `"ignoreRules": ["PRODUCTI
 
 ### PRODUCTION_006: Semantic Nuxt UI Color Props
 
-Category: Production · Kind: scored check (weight 6) · Framework: all · Page: https://cnkbekir.github.io/nuxt-ui-scan/rules/production-006
+Category: Production · Kind: scored check (weight 6) · Framework: all · Nuxt UI: v3+ · Page: https://cnkbekir.github.io/nuxt-ui-scan/rules/production-006
 
 Nuxt UI v3/v4 color props use semantic aliases (primary, secondary, success, info, warning, error, neutral) instead of raw Tailwind palette names.
 

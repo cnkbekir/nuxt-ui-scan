@@ -247,6 +247,8 @@ Other CI systems can run the CLI directly: `npx nuxt-ui-scan --sarif nuxt-ui-sca
 | **Accessibility** | 8 (7 checks, 1 suggestion) | Icon-only button labels, image `alt` text, form control labels, heading hierarchy (`h1`–`h6`), skip link suggestion, focus indicator preservation, keyboard click accessibility, overlay accessible title. |
 | **Production** | 6 (4 checks, 2 suggestions) | Debug `console.*` calls, hardcoded API URLs, static inline styles (excluding CSS custom properties), semantic Nuxt UI `color` props, `@nuxt/image` suggestion, responsive layout suggestion. |
 
+Rules that rely on Nuxt UI v3+ APIs (`<UApp>`, `v-model:open`, semantic colors, `@import "@nuxt/ui"`, overlay `title`) are skipped automatically, and never auto-fixed, when `package.json` pins Nuxt UI v2. Templates under `components/OgImage/` (rendered to images by nuxt-og-image) are not audited.
+
 ---
 
 ## 💯 Scoring Algorithm

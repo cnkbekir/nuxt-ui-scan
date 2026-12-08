@@ -36,5 +36,7 @@ export interface Rule {
   weight: number;
   description: string;
   framework?: 'nuxt' | 'vue-spa' | 'all';
+  /** Lowest @nuxt/ui major version the rule applies to. Skipped when the project is on an older major. */
+  minNuxtUi?: number;
   check: (ctx: AuditContext) => Promise<RuleResult> | RuleResult;
 }

@@ -150,6 +150,11 @@ function collectConsoleRemovalEdits(file: ParsedFile): FixEdit[] {
  */
 export function computeFixes(ctx: AuditContext, ignoreRules: string[] = []): FileFixResult[] {
   const ignoreSet = new Set(ignoreRules);
+  // v-model:open and semantic colors are Nuxt UI v3+ APIs: rewriting a v2 project would break it.
+  if (ctx.nuxtUiMajor !== undefined && ctx.nuxtUiMajor < 3) {
+    ignoreSet.add('INTERACTION_006');
+    ignoreSet.add('PRODUCTION_006');
+  }
   const byFile = new Map<string, FileFixResult>();
 
   const addEdits = (file: ParsedFile, newEdits: FixEdit[]) => {

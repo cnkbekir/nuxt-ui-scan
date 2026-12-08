@@ -193,8 +193,18 @@ export function elementLine(el: ElementNode): number {
 }
 
 /** All Vue files with a parsed template. */
+/**
+ * Components rendered to images rather than shown in the app (nuxt-og-image templates in components/OgImage/).
+ * UI/UX and accessibility rules do not apply to them.
+ */
+export function isRenderedToImage(relativePath: string): boolean {
+  return /(^|\/)OgImage\//.test(relativePath);
+}
+
 export function templateFiles(files: ParsedFile[]): Array<ParsedFile & { templateAst: RootNode }> {
-  return files.filter((f): f is ParsedFile & { templateAst: RootNode } => Boolean(f.templateAst));
+  return files.filter(
+    (f): f is ParsedFile & { templateAst: RootNode } => Boolean(f.templateAst) && !isRenderedToImage(f.relativePath)
+  );
 }
 
 /** Whether any template in the project uses one of the given components. */

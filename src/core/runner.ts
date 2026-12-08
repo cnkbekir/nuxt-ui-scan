@@ -15,8 +15,14 @@ export function selectRules(ctx: AuditContext, baseRules: Rule[], ignoreRules: s
     if (ignoreSet.has(rule.id)) return false;
     if (rule.framework === 'nuxt' && !ctx.isNuxt) return false;
     if (rule.framework === 'vue-spa' && ctx.isNuxt) return false;
+    if (isBelowNuxtUi(ctx, rule)) return false;
     return true;
   });
+}
+
+/** True when the project's @nuxt/ui major is known and older than the rule supports. */
+export function isBelowNuxtUi(ctx: AuditContext, rule: Pick<Rule, 'minNuxtUi'>): boolean {
+  return rule.minNuxtUi !== undefined && ctx.nuxtUiMajor !== undefined && ctx.nuxtUiMajor < rule.minNuxtUi;
 }
 
 export async function runAudit(ctx: AuditContext, options?: RunAuditOptions | Rule[]): Promise<AuditSummary> {
@@ -25,6 +31,13 @@ export async function runAudit(ctx: AuditContext, options?: RunAuditOptions | Ru
 
   const results: RuleResult[] = [];
   const warnings: string[] = [];
+
+  const versionSkipped = (opts.ruleSet ?? defaultRules).filter((r) => isBelowNuxtUi(ctx, r)).map((r) => r.id);
+  if (versionSkipped.length > 0) {
+    warnings.push(
+      `Nuxt UI v${ctx.nuxtUiMajor} detected: skipped ${versionSkipped.join(', ')}, which only apply to Nuxt UI v3+.`
+    );
+  }
 
   for (const rule of rulesToRun) {
     try {
