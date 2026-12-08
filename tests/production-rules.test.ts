@@ -28,6 +28,27 @@ describe('PRODUCTION_001 no debug console calls', () => {
   });
 });
 
+describe('OG image templates and custom theme colors', () => {
+  it('skips Satori/Takumi OG templates for inline styles', async () => {
+    const r = await run(noInlineStylesRule, {
+      'app/components/og/Card.vue': sfc('<div style="display: flex; color: #fff">x</div>'),
+      'app/components/og-image/Home.takumi.vue': sfc('<div style="display: flex">x</div>'),
+    });
+    expect(r.passed).toBe(true);
+  });
+
+  it('accepts colors registered in ui.theme.colors as semantic aliases', async () => {
+    const files = {
+      'package.json': JSON.stringify({ dependencies: { '@nuxt/ui': '^3.2.0' } }),
+      'nuxt.config.ts': "export default defineNuxtConfig({ ui: { theme: { colors: ['primary', 'gray', 'red'] } } })",
+      'app/app.vue': sfc('<UButton color="gray">A</UButton><UBadge color="red">B</UBadge><UButton color="green">C</UButton>'),
+    };
+    const r = await run(semanticUiColorRule, files);
+    expect(r.violations).toHaveLength(1);
+    expect(r.violations[0].evidence).toContain('green');
+  });
+});
+
 describe('PRODUCTION_001 file scope', () => {
   it('ignores console output of CLI tools in cli/ and bin/', async () => {
     const r = await run(noConsoleLogsRule, {

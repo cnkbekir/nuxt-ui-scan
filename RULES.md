@@ -1340,7 +1340,7 @@ Static style="..." attributes bypass Tailwind utilities and Nuxt UI theme tokens
 
 #### What it detects
 
-Scans Vue templates for elements with a static style="..." attribute whose declarations are not solely CSS custom properties (--*) or theme-token expressions. Exempts dynamic :style bindings and static style attributes whose declarations are all --* custom properties or theme-token var(--*) expressions (e.g. gradients or color-mix() without hard-coded colors or lengths); returns not applicable if no parsed Vue templates exist.
+Scans Vue templates for elements with a static style="..." attribute whose declarations are not solely CSS custom properties (--*) or theme-token expressions. Exempts OG image templates rendered by Satori/Takumi (components/OgImage/, og-image/, og/, *.satori.vue, *.takumi.vue), dynamic :style bindings and static style attributes whose declarations are all --* custom properties or theme-token var(--*) expressions (e.g. gradients or color-mix() without hard-coded colors or lengths); returns not applicable if no parsed Vue templates exist.
 
 #### Flagged
 
@@ -1444,7 +1444,7 @@ Nuxt UI v3 and v4 map component color props to semantic aliases (primary, second
 
 #### What it detects
 
-Checks Nuxt UI components (U* / u-*) with a static color prop and flags raw Tailwind color names defined in RAW_COLOR_MAP (such as red, green, yellow, blue, gray, indigo, etc.). Exempts dynamic :color bindings and unmapped values; returns not applicable if no static color props exist on Nuxt UI components.
+Checks Nuxt UI components (U* / u-*) with a static color prop and flags raw Tailwind color names defined in RAW_COLOR_MAP (such as red, green, yellow, blue, gray, indigo, etc.). Exempts dynamic :color bindings, unmapped values, and names the project registers as its own aliases in ui.theme.colors (nuxt.config or the @nuxt/ui Vite plugin); returns not applicable if no static color props exist on Nuxt UI components.
 
 #### Flagged
 

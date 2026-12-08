@@ -194,11 +194,12 @@ export function elementLine(el: ElementNode): number {
 
 /** All Vue files with a parsed template. */
 /**
- * Components rendered to images rather than shown in the app (nuxt-og-image templates in components/OgImage/).
+ * Components rendered to images rather than shown in the app: nuxt-og-image templates (components/OgImage/,
+ * og-image/, og/) and Satori/Takumi renderer files (*.satori.vue, *.takumi.vue). They need inline styles, and
  * UI/UX and accessibility rules do not apply to them.
  */
 export function isRenderedToImage(relativePath: string): boolean {
-  return /(^|\/)OgImage\//.test(relativePath);
+  return /(^|\/)(OgImage|og-image|og)\//.test(relativePath) || /\.(satori|takumi)\.vue$/.test(relativePath);
 }
 
 export function templateFiles(files: ParsedFile[]): Array<ParsedFile & { templateAst: RootNode }> {

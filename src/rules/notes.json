@@ -223,13 +223,13 @@
   },
   "PRODUCTION_005": {
     "why": "Static style=\"...\" attributes bypass Tailwind utilities and Nuxt UI theme tokens, often breaking dark mode and responsive adjustments. Using utility classes or the component ui prop keeps styling maintainable and theme-aware.",
-    "detects": "Scans Vue templates for elements with a static style=\"...\" attribute whose declarations are not solely CSS custom properties (--*) or theme-token expressions. Exempts dynamic :style bindings and static style attributes whose declarations are all --* custom properties or theme-token var(--*) expressions (e.g. gradients or color-mix() without hard-coded colors or lengths); returns not applicable if no parsed Vue templates exist.",
+    "detects": "Scans Vue templates for elements with a static style=\"...\" attribute whose declarations are not solely CSS custom properties (--*) or theme-token expressions. Exempts OG image templates rendered by Satori/Takumi (components/OgImage/, og-image/, og/, *.satori.vue, *.takumi.vue), dynamic :style bindings and static style attributes whose declarations are all --* custom properties or theme-token var(--*) expressions (e.g. gradients or color-mix() without hard-coded colors or lengths); returns not applicable if no parsed Vue templates exist.",
     "bad": "<template>\n  <UCard style=\"background-color: #ffffff; padding: 24px;\">\n    <p>Dashboard summary</p>\n  </UCard>\n</template>",
     "good": "<template>\n  <UCard class=\"bg-default p-6\">\n    <p>Dashboard summary</p>\n  </UCard>\n</template>"
   },
   "PRODUCTION_006": {
     "why": "Nuxt UI v3 and v4 map component color props to semantic aliases (primary, secondary, success, info, warning, error, neutral) rather than raw Tailwind palette names. Using raw color names like red or green breaks theme alignment and design token overrides.",
-    "detects": "Checks Nuxt UI components (U* / u-*) with a static color prop and flags raw Tailwind color names defined in RAW_COLOR_MAP (such as red, green, yellow, blue, gray, indigo, etc.). Exempts dynamic :color bindings and unmapped values; returns not applicable if no static color props exist on Nuxt UI components.",
+    "detects": "Checks Nuxt UI components (U* / u-*) with a static color prop and flags raw Tailwind color names defined in RAW_COLOR_MAP (such as red, green, yellow, blue, gray, indigo, etc.). Exempts dynamic :color bindings, unmapped values, and names the project registers as its own aliases in ui.theme.colors (nuxt.config or the @nuxt/ui Vite plugin); returns not applicable if no static color props exist on Nuxt UI components.",
     "bad": "<template>\n  <UButton color=\"red\" label=\"Delete\" />\n  <UBadge color=\"green\" label=\"Active\" />\n</template>",
     "good": "<template>\n  <UButton color=\"error\" label=\"Delete\" />\n  <UBadge color=\"success\" label=\"Active\" />\n</template>"
   }
