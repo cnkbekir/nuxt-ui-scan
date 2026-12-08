@@ -42,6 +42,29 @@ describe('FOUNDATION_002 error handling', () => {
   });
 });
 
+describe('FOUNDATION_002 error-tracking SDKs (#15)', () => {
+  const pkg = (deps: Record<string, string>) => JSON.stringify({ dependencies: { vue: '^3.5.0', '@nuxt/ui': '^4.0.0', ...deps } });
+
+  it('accepts Sentry.init({ app }) from @sentry/vue, also from a helper module', async () => {
+    const main = "import * as Sentry from '@sentry/vue'\nconst app = createApp(App)\nSentry.init({ app, dsn: import.meta.env.VITE_SENTRY_DSN })\napp.mount('#app')";
+    expect((await run(errorBoundaryRule, { 'package.json': pkg({ '@sentry/vue': '^10.0.0' }), 'src/main.ts': main }, 'vue-spa')).passed).toBe(true);
+    const helper = "import { init } from '@sentry/vue'\nexport function setupSentry(vueApp) { init({ app: vueApp, dsn }) }";
+    expect((await run(errorBoundaryRule, { 'package.json': pkg({ '@sentry/vue': '^10.0.0' }), 'src/plugins/sentry.ts': helper }, 'vue-spa')).passed).toBe(true);
+  });
+
+  it("accepts Bugsnag's Vue plugin", async () => {
+    const main = "const app = createApp(App)\napp.use(Bugsnag.getPlugin('vue'))";
+    expect((await run(errorBoundaryRule, { 'package.json': pkg({ '@bugsnag/js': '^8.0.0', '@bugsnag/plugin-vue': '^8.0.0' }), 'src/main.ts': main }, 'vue-spa')).passed).toBe(true);
+  });
+
+  it('still fails without the Vue SDK or without passing the app', async () => {
+    const noApp = "Sentry.init({ dsn })";
+    expect((await run(errorBoundaryRule, { 'package.json': pkg({ '@sentry/vue': '^10.0.0' }), 'src/main.ts': noApp }, 'vue-spa')).passed).toBe(false);
+    const otherSdk = "Sentry.init({ app, dsn })";
+    expect((await run(errorBoundaryRule, { 'package.json': pkg({ '@sentry/browser': '^10.0.0' }), 'src/main.ts': otherSdk }, 'vue-spa')).passed).toBe(false);
+  });
+});
+
 describe('FOUNDATION_003 Nuxt UI installed and registered', () => {
   it('is n/a without package.json and fails if dependency is missing', async () => {
     expect((await run(nuxtConfigModulesRule, { 'app.vue': sfc('<div />') })).notApplicable).toBe(true);

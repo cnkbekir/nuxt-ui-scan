@@ -63,7 +63,7 @@ Unhandled runtime or route errors leave users stuck on a blank screen or an unbr
 
 #### What it detects
 
-In Nuxt projects, checks for error.vue (including app/error.vue or src/error.vue) or `<NuxtErrorBoundary>` in templates; in Vue SPAs, checks scripts for app.config.errorHandler =, onErrorCaptured(), or errorCaptured(). Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.
+In Nuxt projects, checks for error.vue (including app/error.vue or src/error.vue) or `<NuxtErrorBoundary>` in templates; in Vue SPAs, checks scripts for app.config.errorHandler =, onErrorCaptured(), or errorCaptured(), and accepts error-tracking SDKs that install the handler when given the app: Sentry.init({ app }) with @sentry/vue, or app.use(Bugsnag.getPlugin('vue')) with @bugsnag/plugin-vue. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.
 
 #### Flagged
 
@@ -1276,7 +1276,7 @@ Leftover debug console calls clutter browser developer tools, risk leaking inter
 
 #### What it detects
 
-Scans script blocks in production Vue, TypeScript, and JavaScript files for console.log, console.debug, console.trace, console.dir, and console.table calls. Exempts console.warn/console.error and non-production files (tests, stories, scripts, cli/ and bin/ tools, and *.config.*).
+Scans script blocks in production Vue, TypeScript, and JavaScript files for console.log, console.debug, console.trace, console.dir, and console.table calls. Exempts console.warn/console.error, console.log in Nitro server code (server/** of a Nuxt app, where stdout is the platform log drain; console.debug/trace/dir/table are still flagged there), and non-production files (tests, stories, scripts, cli/ and bin/ tools, and *.config.*).
 
 #### Flagged
 

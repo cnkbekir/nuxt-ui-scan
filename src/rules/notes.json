@@ -7,7 +7,7 @@
   },
   "FOUNDATION_002": {
     "why": "Unhandled runtime or route errors leave users stuck on a blank screen or an unbranded default error page. Configuring an error boundary ensures users see a branded recovery page instead.",
-    "detects": "In Nuxt projects, checks for error.vue (including app/error.vue or src/error.vue) or <NuxtErrorBoundary> in templates; in Vue SPAs, checks scripts for app.config.errorHandler =, onErrorCaptured(), or errorCaptured(). Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.",
+    "detects": "In Nuxt projects, checks for error.vue (including app/error.vue or src/error.vue) or <NuxtErrorBoundary> in templates; in Vue SPAs, checks scripts for app.config.errorHandler =, onErrorCaptured(), or errorCaptured(), and accepts error-tracking SDKs that install the handler when given the app: Sentry.init({ app }) with @sentry/vue, or app.use(Bugsnag.getPlugin('vue')) with @bugsnag/plugin-vue. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.",
     "bad": "<!-- app/app.vue (no error.vue or <NuxtErrorBoundary>) -->\n<template>\n  <UApp>\n    <NuxtPage />\n  </UApp>\n</template>",
     "good": "<!-- app/error.vue -->\n<script setup lang=\"ts\">\nimport type { NuxtError } from '#app'\ndefineProps<{ error: NuxtError }>()\n</script>\n<template>\n  <UError :error=\"error\" />\n</template>"
   },
@@ -199,7 +199,7 @@
   },
   "PRODUCTION_001": {
     "why": "Leftover debug console calls clutter browser developer tools, risk leaking internal state or user data, and add noise in production. Intentional warnings or errors should use console.warn, console.error, or a dedicated logger.",
-    "detects": "Scans script blocks in production Vue, TypeScript, and JavaScript files for console.log, console.debug, console.trace, console.dir, and console.table calls. Exempts console.warn/console.error and non-production files (tests, stories, scripts, cli/ and bin/ tools, and *.config.*).",
+    "detects": "Scans script blocks in production Vue, TypeScript, and JavaScript files for console.log, console.debug, console.trace, console.dir, and console.table calls. Exempts console.warn/console.error, console.log in Nitro server code (server/** of a Nuxt app, where stdout is the platform log drain; console.debug/trace/dir/table are still flagged there), and non-production files (tests, stories, scripts, cli/ and bin/ tools, and *.config.*).",
     "bad": "async function loadUser(id: string) {\n  const user = await $fetch(`/api/users/${id}`)\n  console.log('Loaded user:', user)\n  return user\n}",
     "good": "async function loadUser(id: string) {\n  const user = await $fetch(`/api/users/${id}`)\n  return user\n}"
   },
