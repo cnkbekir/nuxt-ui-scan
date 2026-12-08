@@ -136,6 +136,14 @@ describe('Inertia and multi-page shells', () => {
     expect((await run(metadataConfiguredRule, { ...base, 'resources/views/app.blade.php': '<title inertia>{{ config("app.name") }}</title>' }, 'vue-spa')).passed).toBe(true);
   });
 
+  it('needs an actual Inertia title, not any <Head> or title: key', async () => {
+    const base = { 'package.json': inertiaPkg };
+    expect((await run(metadataConfiguredRule, { ...base, 'resources/js/pages/Home.vue': sfc('<Head><meta name="description" content="x" /></Head>') }, 'vue-spa')).passed).toBe(false);
+    expect((await run(metadataConfiguredRule, { ...base, 'resources/js/pages/Home.vue': sfc('<Head><title>Home</title></Head>') }, 'vue-spa')).passed).toBe(true);
+    const toast = "createInertiaApp({ resolve, setup() { toast({ title: 'Hi' }) } })";
+    expect((await run(metadataConfiguredRule, { ...base, 'resources/js/app.ts': toast }, 'vue-spa')).passed).toBe(false);
+  });
+
   it('reads title and favicon from Vite page entries and Blade layouts', async () => {
     expect((await run(metadataConfiguredRule, { 'src/ui/popup/index.html': '<html><head><title>Popup</title></head></html>' }, 'vue-spa')).passed).toBe(true);
     expect((await run(faviconPresentRule, { 'src/ui/popup/index.html': '<link rel="icon" href="/icon.png">' }, 'vue-spa')).passed).toBe(true);

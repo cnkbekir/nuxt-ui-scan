@@ -24,7 +24,8 @@ function removesOutline(cls: string): boolean {
 // Ancestor styles that draw the indicator for a descendant: focus-within:*, has-focus-visible:*,
 // has-[input:focus-visible]:* (Tailwind v4).
 const ANCESTOR_FOCUS = /(focus-within:|has-focus(-visible)?:|has-\[[^\]]*:focus(-visible|-within)?\]:)/;
-const REMOVAL_UTILITY = /^!?outline-(none|0|hidden)$/;
+/** Utilities that remove or zero an indicator (Tailwind v3 `!x` and v4 `x!` important forms included). */
+const REMOVAL_UTILITY = /^!?(outline-(none|0|hidden)|ring-0|inset-ring-0|border-0|border-none|shadow-none|bg-transparent|no-underline)!?$/;
 const FOCUS_DRAWING_UTILITY = /^!?(ring|outline|border|shadow|bg-|underline|inset-ring)/;
 
 /**
@@ -93,11 +94,38 @@ function staticClasses(el: ElementNode): string[] {
 }
 
 /** `group-focus-visible:ring-2` on a child draws the indicator for a `group` parent. */
-const GROUP_FOCUS_DRAW = /(^|[\s'"`])group-focus(-visible|-within)?(\/[\w-]+)?:!?(ring|outline-(?!none|0|hidden)|border|shadow|bg-|underline|inset-ring)/;
+const GROUP_FOCUS_TOKEN = /^group-focus(?:-visible|-within)?(?:\/([\w-]+))?$/;
 
+/** Group names an element declares: `group` → '', `group/card` → 'card'. */
+function groupNames(el: ElementNode): Set<string> {
+  const names = new Set<string>();
+  for (const c of (getStaticProp(el, 'class') ?? '').split(/\s+/)) {
+    const m = /^group(?:\/([\w-]+))?$/.exec(c);
+    if (m) names.add(m[1] ?? '');
+  }
+  return names;
+}
+
+/** A child draws the ring for this group: `group-focus-visible:ring-2` (or `group-focus-visible/name:` for `group/name`). */
 function drawsFocusForGroup(el: ElementNode): boolean {
-  if (!/(^|\s)group(\/[\w-]+)?(\s|$)/.test(getStaticProp(el, 'class') ?? '')) return false;
-  return findElements(el, (child) => child !== el && GROUP_FOCUS_DRAW.test(classText(child))).length > 0;
+  const names = groupNames(el);
+  if (names.size === 0) return false;
+  return (
+    findElements(el, (child) => {
+      if (child === el) return false;
+      for (const token of classText(child).split(/[\s'"`{},]+/)) {
+        const parts = token.split(':');
+        if (parts.length < 2) continue;
+        const utility = parts[parts.length - 1];
+        if (REMOVAL_UTILITY.test(utility) || !FOCUS_DRAWING_UTILITY.test(utility)) continue;
+        for (const v of parts.slice(0, -1)) {
+          const m = GROUP_FOCUS_TOKEN.exec(v);
+          if (m && names.has(m[1] ?? '')) return true;
+        }
+      }
+      return false;
+    }).length > 0
+  );
 }
 
 /** `:ui` slots that are never focused themselves, such as the sliding tab `indicator`. */

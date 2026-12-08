@@ -226,6 +226,16 @@ describe('A11Y_006 focus-visible removal', () => {
     expect((await runTemplate(focusVisiblePresentRule, noDraw)).passed).toBe(false);
   });
 
+  it('does not count zeroing utilities or another group as an indicator', async () => {
+    for (const cls of ['outline-none focus-visible:ring-0', 'outline-none focus-visible:outline-none!', 'outline-none focus:border-none']) {
+      expect((await runTemplate(focusVisiblePresentRule, `<button class="${cls}">x</button>`)).passed, cls).toBe(false);
+    }
+    const otherGroup = '<button class="group/btn outline-none"><span class="group/badge"><i class="group-focus-visible/badge:ring-2" /></span></button>';
+    expect((await runTemplate(focusVisiblePresentRule, otherGroup)).passed).toBe(false);
+    const named = '<button class="group/btn outline-none"><i class="group-focus-visible/btn:ring-2" /></button>';
+    expect((await runTemplate(focusVisiblePresentRule, named)).passed).toBe(true);
+  });
+
   it('still accepts real focus-visible / focus styles', async () => {
     for (const cls of ['outline-none focus-visible:ring-2', 'focus:outline-none focus:ring-2', 'outline-none focus-visible:outline-2', 'focus:outline-none focus-within:bg-muted']) {
       expect((await runTemplate(focusVisiblePresentRule, `<button class="${cls}">x</button>`)).passed, cls).toBe(true);

@@ -209,7 +209,7 @@ Descriptive page titles and meta descriptions improve search engine indexing, so
 
 #### What it detects
 
-Checks scripts for useHead(), useSeoMeta(), useServerSeoMeta(), or useServerHead(), nuxt.config.* for app.head.title, a non-empty `<title>` in index.html, other Vite page entries (src/**/*.html) or a Blade layout, and in Inertia apps a `<Head>` component or createInertiaApp({ title }). Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.
+Checks scripts for useHead(), useSeoMeta(), useServerSeoMeta(), or useServerHead(), nuxt.config.* for app.head.title, a non-empty `<title>` in index.html, other Vite page entries (src/**/*.html) or a Blade layout, and in Inertia apps a `<Head title>` / `<Head>``<title>` component or a title option on createInertiaApp(). Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer.
 
 #### Flagged
 
@@ -441,7 +441,7 @@ Using a placeholder instead of a real label harms usability because placeholder 
 
 #### What it detects
 
-Checks form controls (UInput, UTextarea, USelect, USelectMenu, UInputMenu, UInputNumber, UInputTags, UPinInput, UCheckbox, USwitch, URadioGroup, UCheckboxGroup, input, textarea, select) that have a placeholder prop but no accessible label. Exempts v-bind spread props, aria-label/aria-labelledby, wrapping or for/:for-linked `<label>` (matching static id or bound :id), labeled parent `<UFormField>`/`<UFormGroup>`, a field wrapper component that receives a label (label prop, #label slot or v-bind; e.g. `<input-wrapper>`, `<FormField>`, `<el-form-item>`), toggle label/legend props or slots, and hidden/non-labelable native inputs.
+Checks form controls (UInput, UTextarea, USelect, USelectMenu, UInputMenu, UInputNumber, UInputTags, UPinInput, UCheckbox, USwitch, URadioGroup, UCheckboxGroup, input, textarea, select) that have a placeholder prop but no accessible label. Exempts v-bind spread props, aria-label/aria-labelledby, wrapping or for/:for-linked `<label>` (matching static id or bound :id), labeled parent `<UFormField>`/`<UFormGroup>`, a field wrapper component that receives a label (label prop or #label slot; e.g. `<input-wrapper>`, `<FormField>`, `<el-form-item>`) and wraps exactly one control, toggle label/legend props or slots, and hidden/non-labelable native inputs.
 
 #### Flagged
 
@@ -1050,7 +1050,7 @@ Form controls require a programmatic label so screen reader and voice-control us
 
 #### What it detects
 
-Checks form controls without a placeholder prop (placeholder-only controls are reported by FORMS_006) and flags those lacking an accessible label. Exempts v-bind spread props, aria-label/aria-labelledby, wrapping or for/:for-linked `<label>` (or `<ULabel>`/`<Label>` component) (matching static id or bound :id), labeled parent `<UFormField>`/`<UFormGroup>`, a field wrapper component that receives a label (label prop, #label slot or v-bind; e.g. `<input-wrapper>`, `<FormField>`, `<el-form-item>`), toggle label/legend props or slots, and hidden/non-labelable native inputs.
+Checks form controls without a placeholder prop (placeholder-only controls are reported by FORMS_006) and flags those lacking an accessible label. Exempts v-bind spread props, aria-label/aria-labelledby, wrapping or for/:for-linked `<label>` (or `<ULabel>`/`<Label>` component) (matching static id or bound :id), labeled parent `<UFormField>`/`<UFormGroup>`, a field wrapper component that receives a label (label prop or #label slot; e.g. `<input-wrapper>`, `<FormField>`, `<el-form-item>`) and wraps exactly one control, toggle label/legend props or slots, and hidden/non-labelable native inputs.
 
 #### Flagged
 
@@ -1163,7 +1163,7 @@ Removing focus outlines with outline-none or outline-0 without a replacement lea
 
 #### What it detects
 
-Checks elements whose class or :ui prop contains outline-none, outline-0, or outline-hidden (bare or under focus:, focus-visible:, breakpoint or dark: variants; peer-*, group-*, hover: and other state variants are ignored) without a replacement focus class (such as focus-visible:/focus-within: utilities other than outline-none/0/hidden, focus:ring, focus:border, focus:shadow, focus-within:, focus:bg-, focus:underline, or non-hidden focus:outline-*). Exempts elements with tabindex="-1", elements whose static class gets a visible :focus / :focus-visible style (outline, box-shadow, border, background or text-decoration other than none/0) from a stylesheet, a non-scoped `<style>` block, or the component's own scoped `<style>` (only the class on the compound carrying :focus counts), the decorative indicator slot in :ui, group parents whose child draws the ring with group-focus-visible:/group-focus: utilities, or inside an ancestor using focus-within:, has-focus:, has-focus-visible:, or has-[*:focus*]:, and returns not applicable if there are no parsed Vue templates.
+Checks elements whose class or :ui prop contains outline-none, outline-0, or outline-hidden (bare or under focus:, focus-visible:, breakpoint or dark: variants; peer-*, group-*, hover: and other state variants are ignored) without a replacement focus class (such as focus-visible:/focus-within: utilities other than zeroing ones like outline-none, ring-0, border-none or shadow-none, focus:ring, focus:border, focus:shadow, focus-within:, focus:bg-, focus:underline, or non-hidden focus:outline-*). Exempts elements with tabindex="-1", elements whose static class gets a visible :focus / :focus-visible style (outline, box-shadow, border, background or text-decoration other than none/0) from a stylesheet, a non-scoped `<style>` block, or the component's own scoped `<style>` (only the class on the compound carrying :focus counts), the decorative indicator slot in :ui, group parents whose child draws the ring with group-focus-visible:/group-focus: utilities for the same group name, or inside an ancestor using focus-within:, has-focus:, has-focus-visible:, or has-[*:focus*]:, and returns not applicable if there are no parsed Vue templates.
 
 #### Flagged
 

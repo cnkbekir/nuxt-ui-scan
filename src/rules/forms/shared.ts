@@ -74,13 +74,17 @@ export function formFieldHasLabel(field: ElementNode): boolean {
  * Project or library field wrappers that render the <label> themselves: <input-wrapper>, <FormField>,
  * <el-form-item label>, <n-form-item>, <a-form-item>. Matched by name, and only when a label is passed in.
  */
-const FIELD_WRAPPER = /^(?!U[A-Z])[\w-]*(input|form|field)[\w-]*?(wrapper|field|item|group|control)$/i;
+const FIELD_WRAPPER = /^[\w-]*(input|form|field)[\w-]*?(wrapper|field|item|group|control)$/i;
+/** Nuxt UI components (UFormField is handled separately); case-sensitive on purpose. */
+const NUXT_UI_TAG = /^U[A-Z]/;
 
 function labeledFieldWrapper(ancestors: ElementNode[]): boolean {
   for (let i = ancestors.length - 1; i >= 0; i--) {
     const a = ancestors[i];
-    if (!FIELD_WRAPPER.test(a.tag) || /^(input|select|textarea|fieldset)$/.test(a.tag)) continue;
-    return hasProp(a, 'label') || hasSlot(a, 'label') || hasSpreadProps(a);
+    if (NUXT_UI_TAG.test(a.tag) || !FIELD_WRAPPER.test(a.tag) || /^(input|select|textarea|fieldset)$/.test(a.tag)) continue;
+    if (!hasProp(a, 'label') && !hasSlot(a, 'label')) continue; // an unlabeled inner wrapper: keep looking outward
+    // One label names one control: a labeled group around several inputs does not label each of them.
+    return findElements(a, (e) => e !== a && isFormControl(e)).length === 1;
   }
   return false;
 }
