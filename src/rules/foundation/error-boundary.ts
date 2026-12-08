@@ -11,6 +11,7 @@ export function findErrorPage(files: ParsedFile[]): ParsedFile | undefined {
 
 export const errorBoundaryRule: Rule = {
   id: ID,
+  layerProvidable: true,
   name: 'Error Handling Configured',
   category: 'foundation',
   kind: 'check',

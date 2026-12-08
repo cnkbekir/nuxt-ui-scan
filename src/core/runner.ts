@@ -39,9 +39,17 @@ export async function runAudit(ctx: AuditContext, options?: RunAuditOptions | Ru
     );
   }
 
+  const layerSkipped: string[] = [];
+
   for (const rule of rulesToRun) {
     try {
       const res = await rule.check(ctx);
+      if (rule.layerProvidable && !res.passed && ctx.nuxtLayers.length > 0) {
+        // The missing piece may come from the layer, which is not scanned: don't guess.
+        layerSkipped.push(rule.id);
+        results.push({ ruleId: rule.id, kind: rule.kind, passed: true, confidence: 'low', violations: [], notApplicable: true });
+        continue;
+      }
       results.push({ ...res, ruleId: rule.id, kind: rule.kind });
     } catch (error) {
       // A crashing rule must never abort the scan or move the score.
@@ -56,6 +64,12 @@ export async function runAudit(ctx: AuditContext, options?: RunAuditOptions | Ru
         notApplicable: true,
       });
     }
+  }
+
+  if (layerSkipped.length > 0) {
+    warnings.push(
+      `Extends Nuxt layer ${ctx.nuxtLayers.join(', ')}: skipped ${layerSkipped.join(', ')}, which the layer may provide.`
+    );
   }
 
   return calculateScore(results, rulesToRun, ctx, warnings);

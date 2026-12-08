@@ -5,7 +5,21 @@ import { elementViolation, notApplicable, result } from '../helpers.js';
 
 const ID = 'A11Y_006';
 
-const REMOVES_OUTLINE = /(^|[\s'"`:])(outline-none|outline-0|outline-hidden)(?=$|[\s'"`])/;
+const OUTLINE_REMOVAL = /(?:^|[\s'"`])((?:[\w\-[\]&:.()]+:)?)(outline-none|outline-0|outline-hidden)(?=$|[\s'"`])/g;
+/** Variants under which removing the outline also hides the focus ring: none, focus states, breakpoints, dark mode. */
+const FOCUS_RELEVANT_VARIANT = /^(focus|focus-visible|dark|sm|md|lg|xl|2xl|max-\w+|min-\w+)$/;
+
+/**
+ * Whether the classes remove the outline while the element itself has focus. `peer-focus:outline-none`,
+ * `hover:outline-none` or `group-focus:outline-none` change it only in other states and are left alone.
+ */
+function removesOutline(cls: string): boolean {
+  for (const m of cls.matchAll(OUTLINE_REMOVAL)) {
+    const variants = m[1] ? m[1].slice(0, -1).split(':') : [];
+    if (variants.every((v) => FOCUS_RELEVANT_VARIANT.test(v))) return true;
+  }
+  return false;
+}
 // Ancestor styles that draw the indicator for a descendant: focus-within:*, has-focus-visible:*,
 // has-[input:focus-visible]:* (Tailwind v4).
 const ANCESTOR_FOCUS = /(focus-within:|has-focus(-visible)?:|has-\[[^\]]*:focus(-visible|-within)?\]:)/;
@@ -26,7 +40,7 @@ export const focusVisiblePresentRule: Rule = {
     for (const file of files) {
       const offenders = findElements(file.templateAst, (el, ancestors) => {
         const cls = classText(el);
-        if (!REMOVES_OUTLINE.test(cls) || RESTORES_FOCUS.test(cls)) return false;
+        if (!removesOutline(cls) || RESTORES_FOCUS.test(cls)) return false;
         // tabindex="-1" targets (skip-link destinations) only receive programmatic focus.
         if (getStaticProp(el, 'tabindex') === '-1') return false;
         // A wrapper that styles focus of its descendants provides the indicator (common for search fields).

@@ -7,6 +7,7 @@ const ICON_LINK = /rel\s*[:=]\s*["'](?:shortcut\s+)?icon["']|rel\s*[:=]\s*["']ap
 
 export const faviconPresentRule: Rule = {
   id: ID,
+  layerProvidable: true,
   name: 'Favicon Present',
   category: 'foundation',
   kind: 'check',

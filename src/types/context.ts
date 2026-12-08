@@ -50,5 +50,7 @@ export interface AuditContext {
   nuxtUiMajor?: number;
   /** Parsed root package.json, if present. */
   packageJson?: Record<string, any>;
+  /** Nuxt layers from nuxt.config `extends` that live outside the scanned folder (packages, ../paths, github:). */
+  nuxtLayers: string[];
   getFilesByPattern: (pattern: string | RegExp) => ParsedFile[];
 }

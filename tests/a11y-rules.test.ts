@@ -103,6 +103,16 @@ describe('A11Y_003 form control labels', () => {
   });
 });
 
+describe('A11Y_003 label components', () => {
+  it('accepts <ULabel for> / <Label for> targeting the control id', async () => {
+    const r = await runTemplate(
+      formFieldLabelingRule,
+      '<ULabel for="speed">Speed</ULabel><USlider id="speed" v-model="speed" /><Label :for="id">Name</Label><input :id="id" v-model="name" />'
+    );
+    expect(r.passed).toBe(true);
+  });
+});
+
 describe('A11Y_004 heading hierarchy', () => {
   it('flags skipped levels', async () => {
     const r = await runTemplate(headingHierarchyRule, '<h1>A</h1><h3>B</h3>');
@@ -151,6 +161,19 @@ describe('A11Y_006 focus indicator not removed', () => {
     '<button class="rounded">x</button>',
   ])('passes: %s', async (tpl) => {
     expect((await runTemplate(focusVisiblePresentRule, tpl)).passed).toBe(true);
+  });
+});
+
+describe('A11Y_006 state variants', () => {
+  it('ignores outline removal under other states (peer-focus:, hover:, group-focus:)', async () => {
+    const r = await runTemplate(focusVisiblePresentRule, '<div class="peer-focus:outline-none hover:outline-0 group-focus:outline-hidden" />');
+    expect(r.passed).toBe(true);
+  });
+
+  it('still flags focus:, responsive and dark variants', async () => {
+    for (const cls of ['focus:outline-none', 'md:outline-none', 'dark:focus:outline-none']) {
+      expect((await runTemplate(focusVisiblePresentRule, `<button class="${cls}">x</button>`)).passed, cls).toBe(false);
+    }
   });
 });
 

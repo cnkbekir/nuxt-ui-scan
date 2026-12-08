@@ -39,6 +39,10 @@ describe('STATES_002 fetch errors handled', () => {
     ['<p>{{ data }}</p>', "const { data } = await useAsyncData('chart', async () => dates.map(() => randomInt(1, 9)))"],
     ['<p>{{ data }}</p>', "const { data } = await useAsyncData('s', async () => { const s = []; s.push(new Date().getTime()); return s.sort((a, b) => b - a) })"],
     ['<div v-if="data?.id">{{ data.id }}</div><UError v-else :error="{ statusCode: 404 }" />', "const { data } = await useFetch('/api/chat')"],
+    ['<p>{{ faq }}</p>', "const { data: faq } = await useAsyncData('faq', async () => { return await queryCollection('faq').first() as Faq })"],
+    ['<p>{{ posts }}</p>', "const { data: posts } = await useAsyncData('p', () => queryContent('blog').find())"],
+    ['<p>{{ shas }}</p>', "const { data: shas } = useAsyncData('s', () => $fetch('/api/heads').catch(() => null))"],
+    ['<p>{{ data }}</p>', "const { data } = await useAsyncData('t', async () => { try { return await $fetch('/api/t') } catch { return [] } })"],
   ])('treats handled or non-failing fetches as fine: %s', async (tpl, script) => {
     expect((await runTemplate(errorStateHandledRule, tpl, script)).passed).toBe(true);
   });
@@ -46,6 +50,7 @@ describe('STATES_002 fetch errors handled', () => {
   it.each([
     "const { data } = await useAsyncData('u', () => api.getUsers())",
     "const { data } = await useAsyncData('u', () => UserRepo.all())",
+    "const { data } = await useAsyncData('u', async () => { const page = await queryCollection('docs').first(); return await $fetch('/api/x', { query: page }) })",
   ])('still flags useAsyncData that may do I/O without reading error: %s', async (script) => {
     expect((await runTemplate(errorStateHandledRule, '<p>{{ data }}</p>', script)).passed).toBe(false);
   });
@@ -135,6 +140,20 @@ describe('STATES_004 async buttons show pending state', () => {
       'async function onSubmit() { toast.add({ title: "ok" }); [1].map((x) => { return x }) }'
     );
     expect(r.notApplicable).toBe(true);
+  });
+
+  it.each([
+    'async function go() { editing.value = true; await nextTick(); input.value.focus() }',
+    'async function go() { const modal = overlay.create(Confirm).open(); const ok = await modal.result; if (ok) done.value = true }',
+    'async function go() { await clipboard.copy(url); copied.value = true }',
+    'async function go() { await navigator.clipboard.writeText(url) }',
+  ])('ignores handlers that only await a tick, an overlay answer or the clipboard: %s', async (script) => {
+    expect((await runTemplate(pendingUiFeedbackRule, '<UButton @click="go">Go</UButton>', script)).notApplicable).toBe(true);
+  });
+
+  it('still flags a handler that awaits real work after a tick', async () => {
+    const r = await runTemplate(pendingUiFeedbackRule, '<UButton @click="go">Go</UButton>', 'async function go() { await nextTick(); await api.save() }');
+    expect(r.passed).toBe(false);
   });
 
   it.each([

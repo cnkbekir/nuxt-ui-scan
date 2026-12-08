@@ -7,6 +7,7 @@ const NUXT_UI_IMPORT = /@import\s+["']@nuxt\/ui(?:-pro)?(?:\/[^"']*)?["']/;
 
 export const nuxtUiCssImportRule: Rule = {
   id: ID,
+  layerProvidable: true,
   name: 'Nuxt UI CSS Import Configured',
   category: 'foundation',
   kind: 'check',

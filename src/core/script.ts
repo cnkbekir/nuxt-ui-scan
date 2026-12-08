@@ -102,6 +102,18 @@ export function nodeSource(block: ScriptBlock, node: Node, max = 160): string {
 }
 
 /**
+ * Awaits that settle without I/O a user waits on: a DOM tick, an overlay's answer (`await modal.result`, the user
+ * is already looking at the modal) or a clipboard write.
+ */
+function isInstantAwait(arg: Node | null | undefined): boolean {
+  if (!arg) return false;
+  if (arg.type === 'MemberExpression' && arg.property.type === 'Identifier' && arg.property.name === 'result') return true;
+  if (arg.type !== 'CallExpression') return false;
+  const name = calleeName(arg) ?? '';
+  return /^nextTick$|(^|\.)nextTick$|(^|\.)clipboard\.(writeText|write)$|(^|\.)copy$/.test(name);
+}
+
+/**
  * Whether an async function actually waits on something: an `await`, a returned value,
  * or an expression body. `async function f() { toast.add(…) }` resolves in the same tick.
  */
@@ -112,7 +124,8 @@ function doesAsyncWork(fn: Node): boolean {
     if (found) return;
     // A `return` inside a nested callback says nothing about the outer function.
     if (ancestors.some((a) => /Function(Declaration|Expression)$|^ObjectMethod$|^ClassMethod$/.test(a.type))) return;
-    if (node.type === 'AwaitExpression' || (node.type === 'ForOfStatement' && node.await)) found = true;
+    if (node.type === 'AwaitExpression' && !isInstantAwait(node.argument as Node)) found = true;
+    if (node.type === 'ForOfStatement' && node.await) found = true;
     if (node.type === 'ReturnStatement' && node.argument) found = true;
   });
   return found;

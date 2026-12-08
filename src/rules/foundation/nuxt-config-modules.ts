@@ -7,6 +7,7 @@ const UI_PACKAGES = ['@nuxt/ui', '@nuxt/ui-pro'];
 
 export const nuxtConfigModulesRule: Rule = {
   id: ID,
+  layerProvidable: true,
   name: 'Nuxt UI Installed And Registered',
   category: 'foundation',
   kind: 'check',

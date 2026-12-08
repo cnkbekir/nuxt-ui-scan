@@ -16,8 +16,24 @@ describe('FORMS_001 UForm validation', () => {
   });
 
   it('flags UForm without schema or validate', async () => {
-    const r = await runTemplate(uFormSchemaRule, `<UForm :state="state">${FIELD}</UForm>`);
+    const r = await runTemplate(uFormSchemaRule, `<UForm :state="state" @submit="onSubmit">${FIELD}</UForm>`);
     expect(r.violations).toHaveLength(1);
+  });
+
+  it('accepts server-side validation mapped with setErrors()', async () => {
+    const r = await runTemplate(
+      uFormSchemaRule,
+      `<UForm ref="form" :state="state" @submit="onSubmit">${FIELD}</UForm>`,
+      'async function onSubmit() { try { await api() } catch (e) { form.value?.setErrors(e.data.errors) } }'
+    );
+    expect(r.passed).toBe(true);
+  });
+
+  it('skips forms that are never submitted (live settings containers)', async () => {
+    const r = await runTemplate(uFormSchemaRule, `<UForm :state="settings">${FIELD}<button @click="reset">Reset</button></UForm>`);
+    expect(r.passed).toBe(true);
+    const withSubmit = await runTemplate(uFormSchemaRule, `<UForm :state="state">${FIELD}<UButton type="submit">Save</UButton></UForm>`);
+    expect(withSubmit.passed).toBe(false);
   });
 
   it('accepts :validate and is n/a without forms', async () => {

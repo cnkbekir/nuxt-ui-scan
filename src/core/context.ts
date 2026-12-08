@@ -59,6 +59,7 @@ export function buildContext(root: string, files: ParsedFile[], frameworkOverrid
     framework,
     isNuxt: framework === 'nuxt',
     nuxtUiMajor: detectNuxtUiMajor(packageJson),
+    nuxtLayers: detectExternalLayers(files),
     packageJson,
     getFilesByPattern(pattern: string | RegExp): ParsedFile[] {
       if (typeof pattern === 'string') {
@@ -78,6 +79,20 @@ function detectFramework(files: ParsedFile[], pkg: Record<string, any> | undefin
   if (hasNuxtConfig || hasNuxtDep) return 'nuxt';
   if (hasVueDep || vueCount > 0) return 'vue-spa';
   return 'unknown';
+}
+
+/**
+ * Layers named in the root nuxt.config `extends` that are not inside the scanned folder: npm packages
+ * ('docus', '@nuxt/ui-pro'), parent paths ('../base') and remote sources ('github:org/repo').
+ * Local './layers/x' entries are left out because their files are scanned like any other.
+ */
+export function detectExternalLayers(files: ParsedFile[]): string[] {
+  const config = files.find((f) => /^nuxt\.config\.(ts|js|mjs|cjs|mts)$/i.test(f.relativePath));
+  if (!config) return [];
+  const m = /\bextends\s*:\s*(\[[\s\S]*?\]|(['"`])[^'"`]+\2)/.exec(config.content);
+  if (!m) return [];
+  const entries = [...m[1].matchAll(/(['"`])([^'"`]+)\1/g)].map((x) => x[2].trim());
+  return entries.filter((e) => e && !/^\.\/|^\.$/.test(e));
 }
 
 /**
