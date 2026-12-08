@@ -51,7 +51,7 @@ This document outlines architectural decisions, design patterns, testing strateg
 - **Claude Code plugin**: lives in `plugin/` (not the repo root: a top-level `bin/` would be put on PATH and blocks claude.ai/Cowork installs). Marketplace manifest is `.claude-plugin/marketplace.json` (source `./plugin`); MCP server in `plugin/.mcp.json`. `plugin/skills/` is a copy of `skills/`: after editing the skill run `pnpm sync:plugin` (CI checks it). Validate with `claude plugin validate plugin --strict` and `claude plugin validate .`.
 - **Skill**: `skills/nuxt-ui-scan/SKILL.md` is installable with `npx skills add cnkbekir/nuxt-ui-scan`.
 - **LLM docs**: `docs/scripts/export-rules.mjs` generates `llms.txt`, `llms-full.txt` and `rules/<slug>.md` from `dist/`.
-- **Context7**: `context7.json` limits indexing to the README, docs pages, skill and rule notes.
+- **Context7**: library `/cnkbekir/nuxt-ui-scan` (verified). `context7.json` limits indexing to the README, `RULES.md` and the skill; keep contributor-only content in CONTRIBUTING.md (excluded). `context7-refresh.yml` re-indexes on pushes to `main` that touch those files (needs the `CONTEXT7_API_KEY` secret).
 
 ## 🚀 Releasing & CI/CD Workflows
 
