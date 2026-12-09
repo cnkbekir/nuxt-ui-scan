@@ -62,6 +62,10 @@ npx skills add cnkbekir/nuxt-ui-scan
 
 **No setup**: tell the agent to run `npx nuxt-ui-scan --prompt` and follow the plan it prints. Docs for LLMs: [`llms.txt`](https://cnkbekir.github.io/nuxt-ui-scan/llms.txt).
 
+**Listed on**: [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.cnkbekir/nuxt-ui-scan) (`io.github.cnkbekir/nuxt-ui-scan`) · [Context7](https://context7.com/cnkbekir/nuxt-ui-scan) (`/cnkbekir/nuxt-ui-scan`) · [mcprush](https://mcprush.com/to/nuxt-ui-scan-mcp?ref=badge)
+
+[![Nuxt UI Scan MCP server](https://mcprush.com/badge/nuxt-ui-scan-mcp/card.svg)](https://mcprush.com/to/nuxt-ui-scan-mcp?ref=badge)
+
 ---
 
 ## ✨ Features
