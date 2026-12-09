@@ -52,6 +52,10 @@ This document outlines architectural decisions, design patterns, testing strateg
 - **Skill**: `skills/nuxt-ui-scan/SKILL.md` is installable with `npx skills add cnkbekir/nuxt-ui-scan`.
 - **LLM docs**: `docs/scripts/export-rules.mjs` generates `llms.txt`, `llms-full.txt` and `rules/<slug>.md` from `dist/`.
 - **Context7**: library `/cnkbekir/nuxt-ui-scan` (verified). `context7.json` limits indexing to the README, `RULES.md` and the skill; keep contributor-only content in CONTRIBUTING.md (excluded). `context7-refresh.yml` re-indexes on pushes to `main` that touch those files (needs the `CONTEXT7_API_KEY` secret).
+- **Glama** (claimed, [listing](https://glama.ai/mcp/servers/cnkbekir/nuxt-ui-scan)): Glama builds and runs the server from the repo using a build spec set in its admin UI (not in the repo): build steps `pnpm install --frozen-lockfile`, `pnpm build`; CMD `node bin/nuxt-ui-scan.js mcp` (Glama wraps it with `mcp-proxy`); env schema `{"type":"object","properties":{},"required":[]}` (an empty `{}` is rejected). **If the MCP start command, `bin/` path or build script changes, update that spec too**, or the Glama build test and score break. `glama.json` (repo root) declares the maintainer. Glama's own release numbering (0.1.0…) is unrelated to npm versions.
+- **mcprush** (claimed): auto-ingested from the MCP Registry; nothing to maintain.
+- **awesome-mcp-servers** (punkpeye): listed under Developer Tools. Its maintainers require a Glama backlink in our README. Keep the Glama link/badge in the README's "Listed on" block.
+- **npm download counts**: since Dec 2026 they're mostly registry mirrors and security scanners (downloads spread evenly across every version). To gauge real use, look at the latest version's share during a week with no releases.
 
 ## 🚀 Releasing & CI/CD Workflows
 
