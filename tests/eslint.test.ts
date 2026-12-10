@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ESLint } from 'eslint';
 import vueParser from 'vue-eslint-parser';
 import plugin from '../src/eslint/index.js';
-import { findProjectRoot, resetProjects } from '../src/eslint/project.js';
-import { eslintAddon } from '../src/nuxt/module.js';
+import { findProjectRoot, resetProjects } from '../src/core/project.js';
+import { eslintAddon, startReporting } from '../src/nuxt/module.js';
 import { rules } from '../src/rules/index.js';
 import { sfc } from './helpers.js';
 
@@ -155,5 +155,56 @@ describe('Nuxt module', () => {
     expect(result.imports).toEqual([{ from: 'nuxt-ui-scan/eslint', name: 'default', as: 'nuxtUiScan' }]);
     expect(result.configs).toEqual(['{ ...nuxtUiScan.configs.recommended, settings: {"nuxt-ui-scan":{"root":"/work/app"}} }']);
     expect(eslintAddon('all', '/work/app').getConfigs().configs[0]).toContain('nuxtUiScan.configs.all');
+  });
+
+  it('prints the failing checks at start, then what a save did to the findings', async () => {
+    write({
+      'package.json': PACKAGE,
+      'app.vue': APP,
+      'pages/index.vue': sfc('<div>\n  <UButton icon="i-lucide-trash" />\n  <img src="/a.png">\n</div>'),
+    });
+    const logs: string[] = [];
+    const { notify, stop } = await startReporting(root, (message) => logs.push(message.replace(/\x1b\[\d+m/g, '')));
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatch(/^UI score \d+\/100 \([A-F]\): 5 checks fail\n/);
+    expect(logs[0]).toMatch(/A11Y_001 +.+ {2}pages\/index\.vue:3\n/);
+    expect(logs[0]).toMatch(/A11Y_002 +.+ {2}pages\/index\.vue:4\n/);
+
+    // A line added above moves the findings without changing them: nothing to say.
+    write({ 'pages/index.vue': sfc('<div>\n  <p>Hi</p>\n  <UButton icon="i-lucide-trash" />\n  <img src="/a.png">\n</div>') });
+    notify();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(logs).toHaveLength(1);
+
+    // The flagged tag is edited, not fixed: neither a new finding nor a fixed one.
+    write({ 'pages/index.vue': sfc('<div>\n  <UButton icon="i-lucide-trash" size="sm" />\n  <img src="/a.png">\n</div>') });
+    notify();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(logs).toHaveLength(1);
+
+    write({ 'pages/index.vue': sfc('<div>\n  <UButton icon="i-lucide-trash" />\n  <img src="/a.png" alt="A">\n</div>') });
+    notify();
+    await vi.waitFor(() => expect(logs).toHaveLength(2));
+    expect(logs[1]).toMatch(/^UI score \d+\/100 \([A-F]\), was \d+\n {2}✓ pages\/index\.vue: 1 fixed, 1 left$/);
+
+    write({ 'pages/index.vue': sfc('<div>\n  <UButton icon="i-lucide-trash" aria-label="Delete" />\n  <img src="/a.png" alt="A">\n</div>') });
+    notify();
+    await vi.waitFor(() => expect(logs).toHaveLength(3));
+    expect(logs[2]).toMatch(/, was \d+\n {2}✓ pages\/index\.vue: 1 fixed, none left$/);
+
+    write({ 'pages/about.vue': sfc('<img src="/b.png">', "useSeoMeta({ title: 'About', description: 'About us' })") });
+    notify();
+    await vi.waitFor(() => expect(logs).toHaveLength(4));
+    expect(logs[3]).toMatch(/, was \d+\n {2}pages\/about\.vue:6 {2}A11Y_002 .+\n {4}→ .+$/);
+
+    // Nuxt restarts in the same process: the old instance goes quiet, the new one prints only what changed since.
+    stop();
+    write({ 'pages/about.vue': sfc('<img src="/b.png" alt="B">', "useSeoMeta({ title: 'About', description: 'About us' })") });
+    notify();
+    const restarted = await startReporting(root, (message) => logs.push(message.replace(/\x1b\[\d+m/g, '')));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    restarted.stop();
+    expect(logs).toHaveLength(5);
+    expect(logs[4]).toMatch(/, was \d+\n {2}✓ pages\/about\.vue: 1 fixed, none left$/);
   });
 });

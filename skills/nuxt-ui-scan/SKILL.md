@@ -55,4 +55,4 @@ npx nuxt-ui-scan --json
 
 ## 5. ESLint Warnings From The Same Rules
 
-Projects that use the Nuxt module (`modules: ['nuxt-ui-scan']` with `@nuxt/eslint`) or the ESLint plugin (`nuxt-ui-scan/eslint`) report the same findings through ESLint. A warning from `nuxt-ui-scan/a11y-001` is rule `A11Y_001`: look it up with `explain_rule` (or the rule's docs page) and fix it the same way. ESLint only shows findings that belong to a file; run the scan as well for project-level findings such as a missing `error.vue`.
+Projects that use the Nuxt module (`modules: ['nuxt-ui-scan']` with `@nuxt/eslint`) or the ESLint plugin (`nuxt-ui-scan/eslint`) report the same findings through ESLint. The module also prints the failing checks in the `nuxt dev` terminal, and after each save the findings that save added or fixed. A warning from `nuxt-ui-scan/a11y-001` is rule `A11Y_001`: look it up with `explain_rule` (or the rule's docs page) and fix it the same way. ESLint only shows findings that belong to a file; run the scan as well for project-level findings such as a missing `error.vue`.
