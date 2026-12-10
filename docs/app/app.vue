@@ -3,6 +3,9 @@ const { siteUrl } = useRuntimeConfig().public
 const route = useRoute()
 
 useHead({
+  meta: [
+    { name: 'google-site-verification', content: 'L2AZetKHQ0EYAq3Ln0QG2zZyrwHv274RZqLdRvgmUlw' },
+  ],
   link: [
     { rel: 'canonical', href: () => `${siteUrl}${route.path === '/' ? '/' : route.path.replace(/\/$/, '')}` },
     { rel: 'alternate', type: 'text/plain', title: 'LLM-friendly docs', href: `${siteUrl}/llms.txt` },
