@@ -53,15 +53,15 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     },
     "./eslint": {
       "types": "./dist/eslint.d.ts",
-      "import": "./dist/eslint.js"
+      "default": "./dist/eslint.js"
     },
     "./nuxt": {
       "types": "./dist/nuxt.d.ts",
-      "import": "./dist/nuxt.js"
+      "default": "./dist/nuxt.js"
     }
   },
   "files": [

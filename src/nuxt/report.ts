@@ -104,7 +104,6 @@ export function changeReport(before: AuditSummary, after: AuditSummary, rules: R
   for (const file of [...new Set([...was.keys(), ...now.keys()])].sort()) {
     const left = now.get(file)?.length ?? 0;
     const { added, fixed } = compare(was.get(file), now.get(file));
-    if (fixed > 0) lines.push(`  ${pc.green('✓')} ${file}: ${fixed} fixed, ${left === 0 ? 'none' : left} left`);
     for (const { rule, violation } of added) {
       if (shown === CHANGE_LIMIT) {
         hidden++;
@@ -113,6 +112,8 @@ export function changeReport(before: AuditSummary, after: AuditSummary, rules: R
       shown++;
       lines.push(`  ${location(after, violation)}  ${pc.bold(rule)} ${names.get(rule) ?? ''}`, pc.dim(`    → ${violation.fixSuggestion}`));
     }
+    // After the new findings, so that "left" reads as the file's total with them counted in.
+    if (fixed > 0) lines.push(`  ${pc.green('✓')} ${file}: ${fixed} fixed, ${left === 0 ? 'none' : left} left`);
   }
   if (lines.length === 0 && before.totalScore === after.totalScore) return undefined;
 
