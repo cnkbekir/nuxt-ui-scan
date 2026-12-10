@@ -3,7 +3,7 @@ import type { AuditContext, ParsedFile } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import type { ElementNode } from '../../core/template.js';
 import { classText, directiveExp, findElements, getDirective, getStaticProp, isTag, templateFiles } from '../../core/template.js';
-import { calleeName, getScriptAst, walkAst } from '../../core/script.js';
+import { calleeName, getScriptAst, memoize, walkAst } from '../../core/script.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
 const ID = 'STATES_003';
@@ -86,7 +86,7 @@ function propNames(call: Node, ast: Node): string[] {
   return (members ?? []).flatMap((m) => (m.key?.type === 'Identifier' ? [m.key.name] : []));
 }
 
-function scriptFacts(file: ParsedFile): ScriptFacts {
+const scriptFacts = memoize((file: ParsedFile): ScriptFacts => {
   const facts: ScriptFacts = { fixed: new Set(), props: new Set(['props', '$props']) };
   for (const block of file.scripts) {
     const ast = getScriptAst(block);
@@ -100,7 +100,7 @@ function scriptFacts(file: ParsedFile): ScriptFacts {
     });
   }
   return facts;
-}
+});
 
 /** Decorative or optional repeats where "nothing" is the right empty state. */
 function isDecorative(el: ElementNode, ancestors: ElementNode[]): boolean {

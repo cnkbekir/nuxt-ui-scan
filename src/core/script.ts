@@ -26,6 +26,21 @@ export function getScriptAst(block: ScriptBlock): BabelFile | null {
   return block.ast;
 }
 
+/**
+ * Caches a value derived from one file or script block. A scan asks for the same facts in several rules, and a
+ * long-lived caller (the ESLint plugin) re-runs the rules after every edit: only the edited file is parsed again,
+ * so every other file keeps its object and its cached facts.
+ */
+export function memoize<K extends object, V>(compute: (key: K) => V): (key: K) => V {
+  const cache = new WeakMap<K, V>();
+  return (key) => {
+    if (cache.has(key)) return cache.get(key)!;
+    const value = compute(key);
+    cache.set(key, value);
+    return value;
+  };
+}
+
 export type NodeVisitor = (node: Node, ancestors: Node[]) => void;
 
 /** Depth-first walk over every Babel node. */
@@ -77,18 +92,27 @@ export interface CallMatch {
   name: string;
 }
 
+/** Every named call of a script block, in walk order. */
+const namedCalls = memoize((block: ScriptBlock): Array<Pick<CallMatch, 'call' | 'ancestors' | 'name'>> => {
+  const calls: Array<Pick<CallMatch, 'call' | 'ancestors' | 'name'>> = [];
+  const ast = getScriptAst(block);
+  if (!ast) return calls;
+  walkAst(ast, (node, ancestors) => {
+    if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') return;
+    const name = calleeName(node as CallExpression);
+    if (name) calls.push({ call: node as CallExpression, ancestors, name });
+  });
+  return calls;
+});
+
 /** Finds every call whose callee name satisfies the predicate, across all script blocks of the files. */
 export function findCalls(files: ParsedFile[], predicate: (name: string) => boolean): CallMatch[] {
   const out: CallMatch[] = [];
   for (const file of files) {
     for (const block of file.scripts) {
-      const ast = getScriptAst(block);
-      if (!ast) continue;
-      walkAst(ast, (node, ancestors) => {
-        if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') return;
-        const name = calleeName(node as CallExpression);
-        if (name && predicate(name)) out.push({ file, block, call: node as CallExpression, ancestors, name });
-      });
+      for (const c of namedCalls(block)) {
+        if (predicate(c.name)) out.push({ file, block, call: c.call, ancestors: c.ancestors, name: c.name });
+      }
     }
   }
   return out;
@@ -141,6 +165,13 @@ function doesAsyncWork(fn: Node): boolean {
  * With `awaitingOnly`, async functions whose body never awaits or returns anything are left out.
  */
 export function asyncFunctionNames(file: ParsedFile, { awaitingOnly = false } = {}): Set<string> {
+  return (awaitingOnly ? awaitingAsyncNames : allAsyncNames)(file);
+}
+
+const allAsyncNames = memoize((file: ParsedFile) => collectAsyncNames(file, false));
+const awaitingAsyncNames = memoize((file: ParsedFile) => collectAsyncNames(file, true));
+
+function collectAsyncNames(file: ParsedFile, awaitingOnly: boolean): Set<string> {
   const names = new Set<string>();
   const keep = (fn: Node) => !awaitingOnly || doesAsyncWork(fn);
   for (const block of file.scripts) {

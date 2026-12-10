@@ -42,36 +42,37 @@ export const DEFAULT_IGNORE = [
 /** Files larger than this are listed but not read. */
 const MAX_FILE_BYTES = 512 * 1024;
 
-export async function scanFiles(root: string, extraIgnore: string[] = []): Promise<ParsedFile[]> {
-  const ignore = [...DEFAULT_IGNORE, ...extraIgnore];
-  const [sources, meta] = await Promise.all([
-    fg(SOURCE_PATTERNS, { cwd: root, ignore, dot: false }),
-    fg(META_PATTERNS, { cwd: root, ignore, dot: false }),
-  ]);
+function unique(lists: string[][]): string[] {
+  return Array.from(new Set(lists.flat())).sort();
+}
 
-  const paths = Array.from(new Set([...sources, ...meta])).sort();
-  const files: ParsedFile[] = [];
-
-  for (const relativePath of paths) {
-    const filePath = path.resolve(root, relativePath);
-    const kind = detectKind(relativePath);
-    let content = '';
-
-    if (kind !== 'asset') {
-      try {
-        const stat = fs.statSync(filePath);
-        if (stat.size <= MAX_FILE_BYTES) {
-          content = fs.readFileSync(filePath, 'utf-8');
-        }
-      } catch {
-        continue;
-      }
+/** Reads and parses one file of the project. Undefined when it cannot be read. */
+export function readProjectFile(root: string, relativePath: string): ParsedFile | undefined {
+  const filePath = path.resolve(root, relativePath);
+  let content = '';
+  if (detectKind(relativePath) !== 'asset') {
+    try {
+      if (fs.statSync(filePath).size <= MAX_FILE_BYTES) content = fs.readFileSync(filePath, 'utf-8');
+    } catch {
+      return undefined;
     }
-
-    files.push(parseFile(filePath, relativePath, content));
   }
+  return parseFile(filePath, relativePath, content);
+}
 
-  return files;
+function readAll(root: string, paths: string[]): ParsedFile[] {
+  return paths.flatMap((relativePath) => readProjectFile(root, relativePath) ?? []);
+}
+
+export async function scanFiles(root: string, extraIgnore: string[] = []): Promise<ParsedFile[]> {
+  const options = { cwd: root, ignore: [...DEFAULT_IGNORE, ...extraIgnore], dot: false };
+  return readAll(root, unique(await Promise.all([fg(SOURCE_PATTERNS, options), fg(META_PATTERNS, options)])));
+}
+
+/** Relative paths of every file a scan reads, sorted. Synchronous, for callers that cannot await (ESLint rules). */
+export function listFilesSync(root: string, extraIgnore: string[] = []): string[] {
+  const options = { cwd: root, ignore: [...DEFAULT_IGNORE, ...extraIgnore], dot: false };
+  return unique([fg.sync(SOURCE_PATTERNS, options), fg.sync(META_PATTERNS, options)]);
 }
 
 export function detectKind(relativePath: string): FileKind {
@@ -107,7 +108,7 @@ export function parseFile(filePath: string, relativePath: string, content: strin
   if (kind !== 'vue') return file;
 
   try {
-    const { descriptor } = parseSFC(content, { filename: normalized, ignoreEmpty: false });
+    const { descriptor } = parseSFC(content, { filename: normalized, ignoreEmpty: false, sourceMap: false });
     file.descriptor = descriptor;
 
     if (descriptor.template) {

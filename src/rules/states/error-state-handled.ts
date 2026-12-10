@@ -1,7 +1,7 @@
 import type { Node } from '@babel/types';
-import type { AuditContext } from '../../types/context.js';
+import type { AuditContext, ScriptBlock } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
-import { calleeName, getScriptAst, walkAst } from '../../core/script.js';
+import { calleeName, getScriptAst, memoize, walkAst } from '../../core/script.js';
 import { findComponent, findElements, getDirective, getStaticProp, isTag } from '../../core/template.js';
 import { nodeViolation, notApplicable, result } from '../helpers.js';
 import type { FetchUsage } from './fetch.js';
@@ -20,28 +20,27 @@ function containsOnErrorProp(node: Node): boolean {
   return found;
 }
 
-function hasGlobalQueryErrorHandler(ctx: AuditContext): boolean {
-  for (const file of [...ctx.vueFiles, ...ctx.tsFiles]) {
-    for (const block of file.scripts) {
-      const ast = getScriptAst(block);
-      if (!ast) continue;
-      let found = false;
-      walkAst(ast, (node) => {
-        if (found) return;
-        if (node.type === 'NewExpression' && node.callee.type === 'Identifier' && node.callee.name === 'QueryCache') {
-          if (node.arguments.some((a) => containsOnErrorProp(a))) found = true;
-        } else if (node.type === 'CallExpression') {
-          const isPiniaColadaUse = node.arguments.some(
-            (a) => a.type === 'Identifier' && (a.name === 'PiniaColada' || a.name === 'PiniaColadaQueryHooks')
-          );
-          const isHooksCall = node.callee.type === 'Identifier' && node.callee.name === 'PiniaColadaQueryHooks';
-          if ((isPiniaColadaUse || isHooksCall) && node.arguments.some((a) => containsOnErrorProp(a))) found = true;
-        }
-      });
-      if (found) return true;
+const registersQueryErrorHandler = memoize((block: ScriptBlock): boolean => {
+  const ast = getScriptAst(block);
+  if (!ast) return false;
+  let found = false;
+  walkAst(ast, (node) => {
+    if (found) return;
+    if (node.type === 'NewExpression' && node.callee.type === 'Identifier' && node.callee.name === 'QueryCache') {
+      if (node.arguments.some((a) => containsOnErrorProp(a))) found = true;
+    } else if (node.type === 'CallExpression') {
+      const isPiniaColadaUse = node.arguments.some(
+        (a) => a.type === 'Identifier' && (a.name === 'PiniaColada' || a.name === 'PiniaColadaQueryHooks')
+      );
+      const isHooksCall = node.callee.type === 'Identifier' && node.callee.name === 'PiniaColadaQueryHooks';
+      if ((isPiniaColadaUse || isHooksCall) && node.arguments.some((a) => containsOnErrorProp(a))) found = true;
     }
-  }
-  return false;
+  });
+  return found;
+});
+
+function hasGlobalQueryErrorHandler(ctx: AuditContext): boolean {
+  return [...ctx.vueFiles, ...ctx.tsFiles].some((file) => file.scripts.some(registersQueryErrorHandler));
 }
 
 /** Nuxt Content reads its bundled database; a missing page is handled with createError(404). */

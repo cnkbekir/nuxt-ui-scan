@@ -1,7 +1,7 @@
 import type { Node } from '@babel/types';
-import type { AuditContext } from '../../types/context.js';
+import type { AuditContext, ScriptBlock } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
-import { calleeName, getScriptAst, walkAst } from '../../core/script.js';
+import { calleeName, getScriptAst, memoize, walkAst } from '../../core/script.js';
 import { isNonProductionFile, nodeViolation, result } from '../helpers.js';
 
 const ID = 'PRODUCTION_002';
@@ -58,6 +58,27 @@ function isIgnored(url: string): boolean {
   }
 }
 
+/** Fetch calls and base-URL options of a script block that carry a literal http(s) URL. */
+const literalUrlNodes = memoize((block: ScriptBlock): Array<{ node: Node; url: string }> => {
+  const out: Array<{ node: Node; url: string }> = [];
+  const ast = getScriptAst(block);
+  if (!ast) return out;
+  walkAst(ast, (node) => {
+    if (node.type === 'CallExpression') {
+      const name = calleeName(node);
+      if (!name || !FETCHERS.test(name)) return;
+      const url = literalUrl(node.arguments[0] as Node);
+      if (url) out.push({ node, url });
+    } else if (node.type === 'ObjectProperty') {
+      const key = node.key.type === 'Identifier' ? node.key.name : node.key.type === 'StringLiteral' ? node.key.value : '';
+      if (!BASE_URL_KEYS.has(key)) return;
+      const url = literalUrl(node.value as Node);
+      if (url) out.push({ node, url });
+    }
+  });
+  return out;
+});
+
 export const noHardcodedUrlsRule: Rule = {
   id: ID,
   name: 'No Hardcoded API URLs',
@@ -79,21 +100,9 @@ export const noHardcodedUrlsRule: Rule = {
       const serverSide = SERVER_SIDE.test(file.relativePath);
       const flags = (url: string) => !isIgnored(url) && (!serverSide || LOCAL_HOST.test(hostOf(url) ?? ''));
       for (const block of file.scripts) {
-        const ast = getScriptAst(block);
-        if (!ast) continue;
-        walkAst(ast, (node) => {
-          if (node.type === 'CallExpression') {
-            const name = calleeName(node);
-            if (!name || !FETCHERS.test(name)) return;
-            const url = literalUrl(node.arguments[0] as Node);
-            if (url && flags(url)) violations.push(nodeViolation(file, block, node, fix));
-          } else if (node.type === 'ObjectProperty') {
-            const key = node.key.type === 'Identifier' ? node.key.name : node.key.type === 'StringLiteral' ? node.key.value : '';
-            if (!BASE_URL_KEYS.has(key)) return;
-            const url = literalUrl(node.value as Node);
-            if (url && flags(url)) violations.push(nodeViolation(file, block, node, fix));
-          }
-        });
+        for (const { node, url } of literalUrlNodes(block)) {
+          if (flags(url)) violations.push(nodeViolation(file, block, node, fix));
+        }
       }
     }
 
