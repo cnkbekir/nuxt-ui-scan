@@ -28,7 +28,7 @@ const features = [
   { title: '0–100 score with grades', description: 'Category-weighted score (A–F). Rules that do not apply to your app are left out of the math.', icon: 'i-lucide-gauge' },
   { title: 'Safe auto-fix', description: '--fix rewrites v-model:open, semantic colors, input types and stray console calls. Preview with --dry-run.', icon: 'i-lucide-wand-sparkles' },
   { title: 'AI remediation prompts', description: '--prompt prints a Markdown plan you can paste into Claude Code, Cursor or Copilot.', icon: 'i-lucide-bot' },
-  { title: 'Nuxt module and ESLint', description: "Add 'nuxt-ui-scan' to your Nuxt modules to see findings in the editor through ESLint, one rule per check.", icon: 'i-lucide-plug' },
+  { title: 'Nuxt module and ESLint', description: "Add 'nuxt-ui-scan' to your Nuxt modules to see findings in the dev server terminal as you save, and in the editor through ESLint.", icon: 'i-lucide-plug' },
   { title: 'CI ready', description: '--json output and --fail-under <score> exit codes for GitHub Actions or any pipeline.', icon: 'i-lucide-git-pull-request' },
   { title: 'Nuxt and Vue SPA', description: 'Detects Nuxt vs. Vite SPA automatically and skips rules that do not fit your framework.', icon: 'i-lucide-boxes' },
 ]

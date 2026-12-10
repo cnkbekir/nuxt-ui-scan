@@ -11,6 +11,6 @@
     "Give icon-only UButton an aria-label, wrap form controls in UFormField with a label, and add alt to images and UAvatar with src.",
     "Show pending state on async buttons with loading-auto or :loading, and handle error and empty states for useFetch/useAsyncData.",
     "Skip a rule with `--ignore RULE_ID` or `\"ignoreRules\"` in .scanrc.json instead of working around the check.",
-    "To show findings in the editor, add 'nuxt-ui-scan' to the nuxt.config modules next to '@nuxt/eslint' (Nuxt), or add nuxtUiScan.configs.recommended from 'nuxt-ui-scan/eslint' to a flat ESLint config (Vue). Each rule is nuxt-ui-scan/<id>, e.g. nuxt-ui-scan/a11y-001."
+    "To show findings during development, add 'nuxt-ui-scan' to the nuxt.config modules: it prints the failing checks in the nuxt dev terminal and, next to '@nuxt/eslint', shows them in the editor (Nuxt), or add nuxtUiScan.configs.recommended from 'nuxt-ui-scan/eslint' to a flat ESLint config (Vue). Each rule is nuxt-ui-scan/<id>, e.g. nuxt-ui-scan/a11y-001."
   ]
 }

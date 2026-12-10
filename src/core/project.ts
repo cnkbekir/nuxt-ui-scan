@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { buildContext } from '../core/context.js';
-import { loadConfig, type ScanConfig } from '../core/config.js';
-import { listFilesSync, parseFile, readProjectFile } from '../core/parser.js';
-import { runRuleSync, selectRules } from '../core/runner.js';
+import { buildContext } from './context.js';
+import { loadConfig, type ScanConfig } from './config.js';
+import { listFilesSync, parseFile, readProjectFile } from './parser.js';
+import { runAudit, runRuleSync, selectRules } from './runner.js';
 import type { AuditContext, ParsedFile } from '../types/context.js';
+import type { AuditSummary } from '../types/result.js';
 import type { Rule, RuleViolation } from '../types/rule.js';
 
 /** How often the files on disk are compared with the ones in memory, and how often the file list is read again. */
@@ -23,9 +24,10 @@ interface Entry {
 const key = (filePath: string): string => (process.platform === 'win32' ? filePath.toLowerCase() : filePath);
 
 /**
- * One scanned project, kept in memory for the life of the ESLint process. ESLint lints one file at a time and may
- * run for hours in an editor, while the rules need the whole project. So the project is read once, a changed file
- * is parsed again on its own, and each rule runs once per project state, whatever the number of files linted.
+ * One scanned project, kept in memory for the life of a long process: ESLint in an editor, or the Nuxt dev server.
+ * ESLint lints one file at a time and may run for hours, while the rules need the whole project. So the project is
+ * read once, a changed file is parsed again on its own, and each rule runs once per project state, whatever the
+ * number of files linted.
  */
 class Project {
   private entries = new Map<string, Entry>();
@@ -33,8 +35,11 @@ class Project {
   private ctx: AuditContext | undefined;
   /** Violations of each rule that ran against the current files, by absolute file path. */
   private results = new Map<string, Map<string, RuleViolation[]>>();
+  private summary: Promise<AuditSummary> | undefined;
   private checkedAt = 0;
   private listedAt = 0;
+  /** Nothing has been asked of the project since it was read. */
+  private fresh = true;
 
   constructor(private readonly root: string) {
     this.relist();
@@ -42,12 +47,17 @@ class Project {
 
   private changed(): void {
     this.ctx = undefined;
+    this.summary = undefined;
     this.results.clear();
   }
 
   private read(relativePath: string): void {
     const file = readProjectFile(this.root, relativePath);
-    if (!file) return;
+    if (!file) {
+      // Removed since it was listed or last checked.
+      if (this.entries.delete(key(path.resolve(this.root, relativePath)))) this.changed();
+      return;
+    }
     let mtimeMs = 0;
     try {
       mtimeMs = fs.statSync(file.filePath).mtimeMs;
@@ -90,7 +100,7 @@ class Project {
   }
 
   /** Reads again the files whose modification time moved. The file being linted is left to ESLint. */
-  private recheck(linted: string): void {
+  private recheck(linted?: string): void {
     this.checkedAt = Date.now();
     for (const [filePath, entry] of this.entries) {
       if (filePath === linted) continue;
@@ -131,8 +141,21 @@ class Project {
     return this.ctx;
   }
 
+  /** The whole audit of the files as they are on disk now. For a caller that is told when files change. */
+  audit(): Promise<AuditSummary> {
+    if (!this.fresh) {
+      this.relist();
+      this.recheck();
+    }
+    this.fresh = false;
+    // Kept until a file or the config changes: an event for a file that is not scanned costs no run.
+    this.summary ??= runAudit(this.context(), { ignoreRules: this.config.ignoreRules });
+    return this.summary;
+  }
+
   violations(rule: Rule, physicalPath: string, text: string): RuleViolation[] {
     const filePath = key(physicalPath);
+    this.fresh = false;
     this.sync(filePath, text);
     if (!this.entries.has(filePath)) return [];
 
@@ -174,14 +197,26 @@ export function findProjectRoot(filePath: string, cwd: string): string {
   return root;
 }
 
-/** Violations of one rule in one file, given the text ESLint holds for it. */
-export function fileViolations(root: string, rule: Rule, filePath: string, text: string): RuleViolation[] {
+function projectAt(root: string): Project {
   let project = projects.get(key(root));
   if (!project) {
     project = new Project(root);
     projects.set(key(root), project);
   }
-  return project.violations(rule, filePath, text);
+  return project;
+}
+
+/** Violations of one rule in one file, given the text ESLint holds for it. */
+export function fileViolations(root: string, rule: Rule, filePath: string, text: string): RuleViolation[] {
+  return projectAt(root).violations(rule, filePath, text);
+}
+
+/**
+ * Audits the project again from the files on disk. The first call reads the project, a later one only parses the
+ * files that changed since.
+ */
+export function auditProject(root: string): Promise<AuditSummary> {
+  return projectAt(root).audit();
 }
 
 /** Forgets every project read so far. For tests. */

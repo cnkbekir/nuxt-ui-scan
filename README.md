@@ -77,7 +77,7 @@ npx skills add cnkbekir/nuxt-ui-scan
 - 🎨 **Beautiful Terminal UI**: Interactive prompts and visual progress bars powered by `@clack/prompts` and `picocolors`.
 - 🔌 **MCP Server (`nuxt-ui-scan mcp`)**: Lets AI agents scan, auto-fix and look up rules as tools, with a Claude Code plugin and an agent skill.
 - 🤖 **AI Remediation Mode (`--prompt`)**: Generates structured Markdown prompts designed for AI coding assistants to automatically fix reported violations.
-- 🧩 **Nuxt Module & ESLint Plugin**: Shows findings in your editor and in `eslint .`, one ESLint rule per scan rule, and prints the score when `nuxt dev` starts.
+- 🧩 **Nuxt Module & ESLint Plugin**: Shows findings in your editor and in `eslint .`, one ESLint rule per scan rule. The module also prints the failing checks in the `nuxt dev` terminal, with or without ESLint.
 - ⚙️ **CI/CD Ready**: GitHub Action, SARIF for code scanning, inline pull request annotations, `--json` output and strict exit codes via `--fail-under <score>`.
 
 ---
@@ -202,7 +202,20 @@ export default defineNuxtConfig({
 })
 ```
 
-With [`@nuxt/eslint`](https://eslint.nuxt.com) installed, the module adds the scan rules to the ESLint config it generates. No change to `eslint.config.mjs` is needed. It also prints the score once when `nuxt dev` starts.
+The module works on its own. When `nuxt dev` starts it prints the score and the failing checks, each with the file and line of its first finding. After a save it prints what the change did: the findings it added, with the fix for each, and the number it fixed. A save that changes no finding prints nothing.
+
+```text
+[nuxt-ui-scan] ℹ UI score 52/100 (F): 3 checks fail
+  STATES_002  Fetch Errors Are Handled  app/pages/index.vue:2
+  A11Y_001    Icon-only Buttons Have Accessible Names  app/pages/index.vue:9 +1 more
+  A11Y_002    Images Have Alt Text  app/pages/index.vue:10
+  Full report: npx nuxt-ui-scan
+
+[nuxt-ui-scan] ℹ UI score 58/100 (F), was 52
+  ✓ app/pages/index.vue: 1 fixed, 3 left
+```
+
+With [`@nuxt/eslint`](https://eslint.nuxt.com) installed, the module also adds the scan rules to the ESLint config it generates, so the findings show up in the editor and in `eslint .`. No change to `eslint.config.mjs` is needed.
 
 ```text
 app/pages/index.vue
@@ -213,7 +226,7 @@ app/pages/index.vue
 | Option | Default | Description |
 | --- | --- | --- |
 | `uiScan.eslint` | `true` | Add the scored checks to the ESLint config. `'all'` adds the suggestions too, `false` leaves ESLint alone. |
-| `uiScan.report` | `true` | Print the score when the dev server starts. |
+| `uiScan.report` | `true` | Print the score and the failing checks when the dev server starts, and what each save did to the findings. |
 
 Each scan rule is one ESLint rule, named after its ID: `A11Y_001` is `nuxt-ui-scan/a11y-001`. Change a severity or turn a rule off like any other ESLint rule, or with `ignoreRules` in `.scanrc.json`, which the CLI, the MCP server and ESLint all read:
 

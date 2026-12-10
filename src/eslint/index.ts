@@ -4,7 +4,7 @@ import type { ESLint, Linter, Rule as ESLintRule } from 'eslint';
 import { rules as scanRules } from '../rules/index.js';
 import { ruleDocsUrl, ruleSlug } from '../rules/notes.js';
 import type { Rule } from '../types/rule.js';
-import { fileViolations, findProjectRoot } from './project.js';
+import { fileViolations, findProjectRoot } from '../core/project.js';
 
 function readVersion(): string {
   try {
