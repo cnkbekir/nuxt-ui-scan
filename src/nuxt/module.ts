@@ -42,7 +42,8 @@ const module: NuxtModule<ModuleOptions> = defineNuxtModule<ModuleOptions>({
   meta: {
     name: 'nuxt-ui-scan',
     configKey: 'uiScan',
-    compatibility: { nuxt: '>=3.0.0' },
+    // `modules: ['nuxt-ui-scan']` reaches this file through the `./nuxt` export, which Nuxt resolves since 3.9.
+    compatibility: { nuxt: '>=3.9.0' },
   },
   defaults: {
     eslint: true,
