@@ -9,12 +9,16 @@ This document outlines architectural decisions, design patterns, testing strateg
 - **`src/cli.ts`**: Command-line entry point (`cac` parser, `@clack/prompts` UI). `nuxt-ui-scan mcp` starts the MCP server.
 - **`src/core/config.ts`**: `.scanrc.json` / `nuxt-ui-scan.config.json` loader shared by the CLI and the MCP server.
 - **`src/mcp/server.ts`**: MCP server (stdio) with `scan_project`, `fix_project`, `list_rules`, `explain_rule`. Nothing may write to stdout here except the transport; log to stderr.
+- **`src/eslint/`**: ESLint plugin (`nuxt-ui-scan/eslint`). `index.ts` wraps every scan rule as one ESLint rule (`A11Y_001` → `nuxt-ui-scan/a11y-001`); `project.ts` keeps each scanned project in memory for the life of the ESLint process, parses only the edited file again and runs each rule once per project state. Rules are never rewritten for ESLint: the plugin reports the linted file's share of a whole-project run, so it cannot drift from the CLI. ESLint rules are synchronous, so rule `check` functions must stay synchronous (`runRuleSync` skips one that returns a promise).
+- **`src/nuxt/module.ts`**: Nuxt module (`modules: ['nuxt-ui-scan']`, resolved through the `./nuxt` export). Adds the ESLint plugin to the config `@nuxt/eslint` generates (hook `eslint:config:addons`) and prints the score when `nuxt dev` starts. Keep it light: it loads the scan engine with a dynamic import.
 - **`src/rules/notes.json`**: Per-rule `why` / `detects` / `bad` / `good` docs. Every rule needs an entry (enforced by `tests/mcp.test.ts`); it feeds `explain_rule`, `--prompt` docs links, the docs site, `llms.txt` and the per-rule `.md` pages.
 - **`src/core/context.ts`**: Scans workspace files and performs **framework auto-detection** (`nuxt` vs `vue-spa`).
 - **`src/core/runner.ts`**: Runs active audit rules, filters out framework-incompatible rules and ignored rule IDs.
 - **`src/core/scoring.ts`**: Normalizes scores across 6 categories (Foundation, Forms, Interaction, States, Accessibility, Production).
 - **`src/rules/`**: Deterministic static audit rules categorized by focus area.
 - **`src/reporters/`**: Console, JSON, and AI remediation prompt generators.
+
+**Performance**: facts derived from one file or script block go through `memoize()` (`src/core/script.ts`), keyed by the `ParsedFile` / `ScriptBlock` object. An unchanged file keeps its object, so a re-run after an edit only recomputes the edited file. Use it for any new per-file AST walk. `tsup` builds the four entries (`index`, `cli`, `eslint`, `nuxt`) with `splitting: true` so they share one copy of the engine.
 
 ---
 

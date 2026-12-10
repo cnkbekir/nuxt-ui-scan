@@ -1,7 +1,7 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "nuxt-ui-scan",
-  "description": "Static UI/UX audit CLI and MCP server for Nuxt and Vue projects that use Nuxt UI. Checks accessibility, forms, loading/error/empty states, overlays and production hygiene with 39 deterministic rules, computes a 0-100 score, applies safe auto-fixes and prints remediation plans.",
+  "description": "Static UI/UX audit CLI, MCP server, Nuxt module and ESLint plugin for Nuxt and Vue projects that use Nuxt UI. Checks accessibility, forms, loading/error/empty states, overlays and production hygiene with 39 deterministic rules, computes a 0-100 score, applies safe auto-fixes and prints remediation plans.",
   "excludeFolders": ["src", "tests", "bin", ".github", "docs/app", "docs/scripts", "node_modules", "dist"],
   "excludeFiles": ["AGENTS.md", "CONTRIBUTING.md", "CHANGELOG.md", "LICENSE"],
   "rules": [
@@ -10,6 +10,7 @@
     "Bind Nuxt UI overlays (UModal, UDrawer, USlideover, UPopover) with v-model:open, not bare v-model.",
     "Give icon-only UButton an aria-label, wrap form controls in UFormField with a label, and add alt to images and UAvatar with src.",
     "Show pending state on async buttons with loading-auto or :loading, and handle error and empty states for useFetch/useAsyncData.",
-    "Skip a rule with `--ignore RULE_ID` or `\"ignoreRules\"` in .scanrc.json instead of working around the check."
+    "Skip a rule with `--ignore RULE_ID` or `\"ignoreRules\"` in .scanrc.json instead of working around the check.",
+    "To show findings in the editor, add 'nuxt-ui-scan' to the nuxt.config modules next to '@nuxt/eslint' (Nuxt), or add nuxtUiScan.configs.recommended from 'nuxt-ui-scan/eslint' to a flat ESLint config (Vue). Each rule is nuxt-ui-scan/<id>, e.g. nuxt-ui-scan/a11y-001."
   ]
 }

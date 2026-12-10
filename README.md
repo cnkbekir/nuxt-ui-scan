@@ -77,6 +77,7 @@ npx skills add cnkbekir/nuxt-ui-scan
 - 🎨 **Beautiful Terminal UI**: Interactive prompts and visual progress bars powered by `@clack/prompts` and `picocolors`.
 - 🔌 **MCP Server (`nuxt-ui-scan mcp`)**: Lets AI agents scan, auto-fix and look up rules as tools, with a Claude Code plugin and an agent skill.
 - 🤖 **AI Remediation Mode (`--prompt`)**: Generates structured Markdown prompts designed for AI coding assistants to automatically fix reported violations.
+- 🧩 **Nuxt Module & ESLint Plugin**: Shows findings in your editor and in `eslint .`, one ESLint rule per scan rule, and prints the score when `nuxt dev` starts.
 - ⚙️ **CI/CD Ready**: GitHub Action, SARIF for code scanning, inline pull request annotations, `--json` output and strict exit codes via `--fail-under <score>`.
 
 ---
@@ -183,6 +184,73 @@ See [GitHub Actions](#-github-actions) for pull request annotations and code sca
 ```bash
 npx nuxt-ui-scan --json > audit-report.json
 ```
+
+---
+
+## 🧩 Nuxt Module & ESLint
+
+Add the module to see findings in your editor as you type, next to your other ESLint warnings:
+
+```bash
+npx nuxt module add nuxt-ui-scan
+```
+
+```ts
+// nuxt.config.ts
+export default defineNuxtConfig({
+  modules: ['@nuxt/eslint', '@nuxt/ui', 'nuxt-ui-scan'],
+})
+```
+
+With [`@nuxt/eslint`](https://eslint.nuxt.com) installed, the module adds the scan rules to the ESLint config it generates. No change to `eslint.config.mjs` is needed. It also prints the score once when `nuxt dev` starts.
+
+```text
+app/pages/index.vue
+  8:5  warning  Icon-only Buttons Have Accessible Names: Add aria-label="…" (or a label prop / visible text)  nuxt-ui-scan/a11y-001
+  9:5  warning  Images Have Alt Text: Add alt="description" (or alt="" for purely decorative images)          nuxt-ui-scan/a11y-002
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `uiScan.eslint` | `true` | Add the scored checks to the ESLint config. `'all'` adds the suggestions too, `false` leaves ESLint alone. |
+| `uiScan.report` | `true` | Print the score when the dev server starts. |
+
+Each scan rule is one ESLint rule, named after its ID: `A11Y_001` is `nuxt-ui-scan/a11y-001`. Change a severity or turn a rule off like any other ESLint rule, or with `ignoreRules` in `.scanrc.json`, which the CLI, the MCP server and ESLint all read:
+
+```js
+// eslint.config.mjs
+import withNuxt from './.nuxt/eslint.config.mjs'
+
+export default withNuxt({
+  rules: {
+    'nuxt-ui-scan/a11y-002': 'error',
+    'nuxt-ui-scan/production-001': 'off',
+  },
+})
+```
+
+### Vue (Vite) projects
+
+Use the plugin directly in a flat config. It needs a parser for `.vue` files, which [`eslint-plugin-vue`](https://eslint.vuejs.org) sets up:
+
+```js
+// eslint.config.mjs
+import vue from 'eslint-plugin-vue'
+import nuxtUiScan from 'nuxt-ui-scan/eslint'
+
+export default [
+  ...vue.configs['flat/recommended'],
+  nuxtUiScan.configs.recommended, // or nuxtUiScan.configs.all for the suggestions too
+]
+```
+
+The plugin scans the nearest folder with a `package.json`. Set `settings: { 'nuxt-ui-scan': { root: 'apps/web' } }` to name another one.
+
+### What ESLint shows and what it does not
+
+The rules run on the whole project, exactly as the CLI runs them, so a finding that depends on another file (a focus style in your global CSS, a toast shown elsewhere) is the same in both. ESLint reports the findings that belong to a file it lints. Findings about something missing from the project, such as no `error.vue` or no favicon, have no file to attach to: the CLI, the MCP server and the dev-server score cover those.
+
+The project is read once per ESLint process and only an edited file is parsed again: on a project with 400 components, a full `eslint .` adds about a second and a lint after an edit adds about 40 ms.
 
 ---
 

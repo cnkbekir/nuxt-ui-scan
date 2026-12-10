@@ -25,6 +25,41 @@ export function isBelowNuxtUi(ctx: AuditContext, rule: Pick<Rule, 'minNuxtUi'>):
   return rule.minNuxtUi !== undefined && ctx.nuxtUiMajor !== undefined && ctx.nuxtUiMajor < rule.minNuxtUi;
 }
 
+const NOT_APPLICABLE = (rule: Rule): RuleResult => ({
+  ruleId: rule.id,
+  kind: rule.kind,
+  passed: true,
+  confidence: 'low',
+  violations: [],
+  notApplicable: true,
+});
+
+/**
+ * A failed app-shell rule whose missing piece may come from somewhere that is not scanned: a Nuxt layer, or the
+ * app that consumes this module / layer / library.
+ */
+function providedElsewhere(ctx: AuditContext, rule: Rule, res: RuleResult): boolean {
+  return Boolean(rule.layerProvidable) && !res.passed && (ctx.nuxtLayers.length > 0 || ctx.packageKind !== 'app');
+}
+
+/**
+ * Runs one rule without awaiting, with the same outcome it has in runAudit. For callers that cannot await
+ * (ESLint rules). A rule that crashes, returns a promise or may be provided elsewhere reports nothing.
+ */
+export function runRuleSync(ctx: AuditContext, rule: Rule): RuleResult {
+  try {
+    const res = rule.check(ctx);
+    if (res instanceof Promise) {
+      res.catch(() => {});
+      return NOT_APPLICABLE(rule);
+    }
+    if (providedElsewhere(ctx, rule, res)) return NOT_APPLICABLE(rule);
+    return { ...res, ruleId: rule.id, kind: rule.kind };
+  } catch {
+    return NOT_APPLICABLE(rule);
+  }
+}
+
 export async function runAudit(ctx: AuditContext, options?: RunAuditOptions | Rule[]): Promise<AuditSummary> {
   const opts: RunAuditOptions = Array.isArray(options) ? { ruleSet: options } : (options ?? {});
   const rulesToRun = selectRules(ctx, opts.ruleSet ?? defaultRules, opts.ignoreRules);
@@ -45,11 +80,10 @@ export async function runAudit(ctx: AuditContext, options?: RunAuditOptions | Ru
   for (const rule of rulesToRun) {
     try {
       const res = await rule.check(ctx);
-      if (rule.layerProvidable && !res.passed && (ctx.nuxtLayers.length > 0 || ctx.packageKind !== 'app')) {
-        // The missing piece may come from the layer, which is not scanned, or from the app that consumes
-        // this module / layer / library: don't guess.
+      if (providedElsewhere(ctx, rule, res)) {
+        // Don't guess what the layer or the consuming app provides.
         (ctx.packageKind !== 'app' ? packageSkipped : layerSkipped).push(rule.id);
-        results.push({ ruleId: rule.id, kind: rule.kind, passed: true, confidence: 'low', violations: [], notApplicable: true });
+        results.push(NOT_APPLICABLE(rule));
         continue;
       }
       results.push({ ...res, ruleId: rule.id, kind: rule.kind });
@@ -57,14 +91,7 @@ export async function runAudit(ctx: AuditContext, options?: RunAuditOptions | Ru
       // A crashing rule must never abort the scan or move the score.
       const name = error instanceof Error ? error.name : 'Error';
       warnings.push(`Rule ${rule.id} could not complete (${name}); its result is excluded from the score.`);
-      results.push({
-        ruleId: rule.id,
-        kind: rule.kind,
-        passed: true,
-        confidence: 'low',
-        violations: [],
-        notApplicable: true,
-      });
+      results.push(NOT_APPLICABLE(rule));
     }
   }
 
