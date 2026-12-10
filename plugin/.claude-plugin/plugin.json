@@ -1,6 +1,6 @@
 {
   "name": "nuxt-ui-scan",
-  "version": "0.6.6",
+  "version": "0.7.0",
   "description": "Audit Nuxt UI and Vue apps for UI/UX, accessibility, forms, loading states and production issues. Adds an MCP server (scan, safe auto-fix, rule docs) and a skill that tells the agent when to run it.",
   "author": {
     "name": "Bekir Çankaya",
