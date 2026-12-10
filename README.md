@@ -257,6 +257,8 @@ export default [
 ]
 ```
 
+In a CommonJS config (`eslint.config.cjs`) use `const nuxtUiScan = require('nuxt-ui-scan/eslint').default`. This needs Node 20.19 or newer; the package is ESM.
+
 The plugin scans the nearest folder with a `package.json`. Set `settings: { 'nuxt-ui-scan': { root: 'apps/web' } }` to name another one.
 
 ### What ESLint shows and what it does not
