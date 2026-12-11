@@ -53,6 +53,15 @@ export function reportConsole(summary: AuditSummary, rules: Rule[], options: Con
 
   for (const w of summary.warnings) p.log.warn(pc.yellow(w));
 
+  if (summary.baseline) {
+    const { newFindings, knownFindings, resolvedFindings } = summary.baseline;
+    const resolved = resolvedFindings > 0 ? pc.dim(`  ·  ${resolvedFindings} fixed (run --update-baseline to drop them)`) : '';
+    const text = `Baseline: ${pc.bold(String(newFindings))} new, ${knownFindings} known${resolved}`;
+    if (newFindings > 0) p.log.warn(`${pc.yellow(text)}
+${renderNew(summary, ruleById, rel)}`);
+    else p.log.success(text);
+  }
+
   const gradeColor = summary.grade === 'A' ? pc.green : summary.grade === 'B' ? pc.cyan : summary.grade === 'C' ? pc.yellow : pc.red;
   const hint = !options.verbose && (failedChecks.some((r) => r.violations.length > PREVIEW_LIMIT) || suggestions.length > 0)
     ? pc.dim('  ·  --verbose for all details, --prompt for an AI fix plan')
@@ -72,6 +81,20 @@ function renderResult(r: RuleResult, rule: Rule | undefined, rel: (f: string) =>
   if (sameFix && r.violations[0]) body.push(`    ${pc.cyan('→')} ${r.violations[0].fixSuggestion}`);
   else body.push(...shown.map((v) => `    ${pc.cyan('→')} ${v.fixSuggestion}`));
   return [header, ...body].join('\n');
+}
+
+function renderNew(summary: AuditSummary, ruleById: Map<string, Rule>, rel: (f: string) => string): string {
+  return summary.results
+    .flatMap((r) =>
+      r.violations
+        .filter((v) => v.baselineState === 'new')
+        .map((v) => {
+          const mark = r.kind === 'suggestion' ? pc.cyan('•') : pc.red('✗');
+          const loc = `${rel(v.filePath)}${v.line ? `:${v.line}` : ''}`;
+          return `  ${mark} ${pc.bold(r.ruleId)} ${ruleById.get(r.ruleId)?.name ?? ''}  ${pc.dim(loc)}`;
+        })
+    )
+    .join('\n');
 }
 
 function truncate(s: string, n: number): string {

@@ -4,6 +4,15 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import * as p from '@clack/prompts';
 import pc from 'picocolors';
+import {
+  applyBaseline,
+  createBaseline,
+  DEFAULT_BASELINE_FILE,
+  newCheckFindings,
+  readBaseline,
+  serializeBaseline,
+  type Baseline,
+} from './core/baseline.js';
 import { loadConfig } from './core/config.js';
 import { createContext } from './core/context.js';
 import { applyFixes, computeFixes, type ApplyFixesSummary } from './core/fixer.js';
@@ -44,6 +53,8 @@ cli
   .option('--sarif <file>', 'Also write a SARIF 2.1.0 report (GitHub code scanning) to <file>')
   .option('--annotations', 'Also print GitHub Actions annotations so findings show on the pull request diff')
   .option('--fail-under <score>', 'Exit with code 1 if the score is below the threshold')
+  .option('--baseline <file>', 'Fail only on findings that are not in this baseline file (see --update-baseline)')
+  .option('--update-baseline', `Write the current findings to the baseline file (--baseline <file>, default ${DEFAULT_BASELINE_FILE})`)
   .option('--framework <type>', 'Force framework: nuxt or vue-spa (auto-detected by default)')
   .option('--ignore <rules>', 'Comma-separated rule IDs to skip (e.g. PRODUCTION_005,A11Y_004)')
   .option('--ignore-paths <globs>', 'Comma-separated globs to exclude from scanning (e.g. "playground/**")')
@@ -68,6 +79,26 @@ cli
     if (!fs.existsSync(projectDir) || !fs.statSync(projectDir).isDirectory()) {
       console.error(`nuxt-ui-scan: directory not found: ${projectDir}`);
       process.exit(2);
+    }
+    if (options.baseline !== undefined && (typeof options.baseline !== 'string' || options.baseline.trim() === '')) {
+      console.error('nuxt-ui-scan: --baseline expects a file path.');
+      process.exit(2);
+    }
+    const updateBaseline = Boolean(options.updateBaseline);
+    const baselinePath = options.baseline
+      ? path.resolve(String(options.baseline))
+      : updateBaseline
+        ? path.join(projectDir, DEFAULT_BASELINE_FILE)
+        : undefined;
+    // Read the baseline before scanning so a missing file fails fast.
+    let baseline: Baseline | undefined;
+    if (baselinePath && !updateBaseline) {
+      try {
+        baseline = readBaseline(baselinePath);
+      } catch (error) {
+        console.error(`nuxt-ui-scan: ${error instanceof Error ? error.message : String(error)}`);
+        process.exit(2);
+      }
     }
 
     const machine = Boolean(options.json || options.prompt);
@@ -96,6 +127,7 @@ cli
         }
       }
 
+      if (baseline) applyBaseline(summary, baseline);
       spinner?.stop(`Scanned ${ctx.files.length} files (${ctx.framework})`);
     } catch (error) {
       spinner?.stop('Scan failed');
@@ -103,6 +135,16 @@ cli
       if (options.json) console.error(JSON.stringify({ error: message }));
       else p.log.error(pc.red(message));
       process.exit(1);
+    }
+
+    if (updateBaseline && baselinePath) {
+      const written = createBaseline(summary);
+      fs.mkdirSync(path.dirname(baselinePath), { recursive: true });
+      fs.writeFileSync(baselinePath, serializeBaseline(written));
+      const total = written.findings.reduce((s, f) => s + f.count, 0);
+      const msg = `Wrote ${total} finding(s) to baseline ${path.relative(process.cwd(), baselinePath) || baselinePath}`;
+      if (machine) console.error(`nuxt-ui-scan: ${msg}`);
+      else p.log.success(msg);
     }
 
     if (options.sarif) {
@@ -153,10 +195,17 @@ cli
       reportConsole(summary, rules, { verbose: Boolean(options.verbose) });
     }
 
+    let failed = false;
     if (failUnder !== undefined && summary.totalScore < failUnder) {
       if (!machine) p.log.error(pc.red(`Score ${summary.totalScore} is below threshold ${failUnder}`));
-      process.exit(1);
+      failed = true;
     }
+    const newIssues = baseline ? newCheckFindings(summary) : 0;
+    if (newIssues > 0) {
+      if (!machine) p.log.error(pc.red(`${newIssues} new issue(s) not in the baseline`));
+      failed = true;
+    }
+    if (failed) process.exit(1);
   });
 
 cli

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { violationFingerprint } from '../core/baseline.js';
 import type { AuditSummary } from '../types/result.js';
 import type { Rule, RuleKind, RuleViolation } from '../types/rule.js';
 
@@ -54,6 +55,16 @@ export function reportSARIF(summary: AuditSummary, rules: Rule[], version: strin
     };
   });
 
+  // Identical findings share a baseline fingerprint; code scanning would merge them into one alert,
+  // so the SARIF fingerprint adds the occurrence number.
+  const seen = new Map<string, number>();
+  const partialFingerprint = (ruleId: string, v: RuleViolation) => {
+    const fp = violationFingerprint(ruleId, v, summary.projectRoot);
+    const n = (seen.get(fp) ?? 0) + 1;
+    seen.set(fp, n);
+    return `${fp}:${n}`;
+  };
+
   const results = summary.results.flatMap((r) => {
     const kind = r.kind ?? ruleById.get(r.ruleId)?.kind;
     return r.violations.map((v) => ({
@@ -70,6 +81,9 @@ export function reportSARIF(summary: AuditSummary, rules: Rule[], version: strin
           },
         },
       ],
+      // Same fingerprint as the baseline: code scanning uses it to track an alert across line moves.
+      partialFingerprints: { 'nuxtUiScan/v1': partialFingerprint(r.ruleId, v) },
+      ...(v.baselineState ? { baselineState: v.baselineState === 'new' ? 'new' : 'unchanged' } : {}),
       properties: { confidence: r.confidence },
     }));
   });
@@ -81,7 +95,12 @@ export function reportSARIF(summary: AuditSummary, rules: Rule[], version: strin
       {
         tool: { driver: { name: 'nuxt-ui-scan', version, semanticVersion: version, informationUri: INFORMATION_URI, rules: sarifRules } },
         results,
-        properties: { score: summary.totalScore, grade: summary.grade, framework: summary.framework },
+        properties: {
+          score: summary.totalScore,
+          grade: summary.grade,
+          framework: summary.framework,
+          ...(summary.baseline ? { baseline: summary.baseline } : {}),
+        },
       },
     ],
   };
@@ -96,7 +115,10 @@ function escapeProperty(s: string): string {
   return escapeData(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
 }
 
-/** GitHub Actions workflow commands that show findings inline on the pull request diff. */
+/**
+ * GitHub Actions workflow commands that show findings inline on the pull request diff.
+ * After a baseline run only new findings are annotated: the known ones are already accepted.
+ */
 export function reportGitHubAnnotations(summary: AuditSummary, rules: Rule[], options: LocationOptions = {}): string {
   const ruleById = new Map(rules.map((r) => [r.id, r]));
   const lines: string[] = [];
@@ -106,6 +128,7 @@ export function reportGitHubAnnotations(summary: AuditSummary, rules: Rule[], op
     const rule = ruleById.get(r.ruleId);
     const kind = r.kind ?? rule?.kind;
     for (const v of r.violations) {
+      if (v.baselineState === 'known') continue;
       const props = [`file=${escapeProperty(relativeUri(v.filePath, summary, options.baseDir))}`];
       if (v.line) props.push(`line=${v.line}`);
       if (v.line && v.column) props.push(`col=${v.column}`);

@@ -15,6 +15,8 @@ export interface RuleViolation {
   column?: number;
   evidence: string;
   fixSuggestion: string;
+  /** Set only when the scan ran against a baseline (`--baseline`): whether the baseline already had this finding. */
+  baselineState?: 'new' | 'known';
 }
 
 export interface RuleResult {

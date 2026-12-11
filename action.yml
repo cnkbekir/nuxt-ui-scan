@@ -14,6 +14,10 @@ inputs:
     description: 'Fail the step when the score (0-100) is below this value. Empty: never fail on score'
     required: false
     default: ''
+  baseline:
+    description: 'Baseline file (create it with `npx nuxt-ui-scan --update-baseline`). Fail only on findings it does not have, and annotate only those. Empty: no baseline'
+    required: false
+    default: ''
   ignore:
     description: 'Comma-separated rule IDs to skip (e.g. PRODUCTION_004,A11Y_005)'
     required: false
@@ -50,6 +54,9 @@ outputs:
   grade:
     description: 'Letter grade (A-F)'
     value: ${{ steps.scan.outputs.grade }}
+  new-findings:
+    description: 'Findings not in the baseline (checks and suggestions). Empty without a baseline'
+    value: ${{ steps.scan.outputs.new-findings }}
   sarif-file:
     description: 'Path of the SARIF report'
     value: ${{ inputs.sarif-file }}
@@ -62,6 +69,7 @@ runs:
       env:
         INPUT_DIRECTORY: ${{ inputs.directory }}
         INPUT_FAIL_UNDER: ${{ inputs.fail-under }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
         INPUT_IGNORE: ${{ inputs.ignore }}
         INPUT_IGNORE_PATHS: ${{ inputs.ignore-paths }}
         INPUT_FRAMEWORK: ${{ inputs.framework }}
@@ -71,6 +79,7 @@ runs:
       run: |
         args=("$INPUT_DIRECTORY" --sarif "$INPUT_SARIF_FILE")
         [[ -n "$INPUT_FAIL_UNDER" ]] && args+=(--fail-under "$INPUT_FAIL_UNDER")
+        [[ -n "$INPUT_BASELINE" ]] && args+=(--baseline "$INPUT_BASELINE")
         [[ -n "$INPUT_IGNORE" ]] && args+=(--ignore "$INPUT_IGNORE")
         [[ -n "$INPUT_IGNORE_PATHS" ]] && args+=(--ignore-paths "$INPUT_IGNORE_PATHS")
         [[ -n "$INPUT_FRAMEWORK" ]] && args+=(--framework "$INPUT_FRAMEWORK")
@@ -90,6 +99,7 @@ runs:
             const run = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).runs[0];
             console.log(`score=${run.properties.score}`);
             console.log(`grade=${run.properties.grade}`);
+            if (run.properties.baseline) console.log(`new-findings=${run.properties.baseline.newFindings}`);
           ' "$INPUT_SARIF_FILE" >> "$GITHUB_OUTPUT"
         fi
 

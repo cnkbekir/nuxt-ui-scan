@@ -126,6 +126,8 @@ Options:
   --sarif <file>         Also write a SARIF 2.1.0 report (GitHub code scanning) to <file>
   --annotations          Also print GitHub Actions annotations (findings on the pull request diff)
   --fail-under <score>   Exit with code 1 if score is below specified threshold
+  --baseline <file>      Exit with code 1 only on findings that are not in the baseline file
+  --update-baseline      Write the current findings to the baseline (--baseline <file>, default .nuxt-ui-scan-baseline.json)
   --framework <type>     Specify target framework: 'nuxt' or 'vue-spa' (auto-detected by default)
   --ignore <rules>       Comma-separated list of rule IDs to ignore (e.g. PRODUCTION_005,A11Y_004)
   --ignore-paths <globs> Comma-separated globs to exclude from scanning (e.g. "playground/**")
@@ -298,12 +300,13 @@ jobs:
 | `ignore` | – | Comma-separated rule IDs to skip. |
 | `ignore-paths` | – | Comma-separated globs to exclude. |
 | `framework` | auto | `nuxt` or `vue-spa`. |
+| `baseline` | – | Baseline file: fail only on new findings and annotate only those. See [Adopting on an existing codebase](#adopting-on-an-existing-codebase). |
 | `annotations` | `true` | Show findings on the pull request diff. |
 | `sarif-file` | `nuxt-ui-scan.sarif` | Where to write the SARIF report. |
 | `upload-sarif` | `false` | Upload the report to GitHub code scanning. |
 | `version` | `latest` | `nuxt-ui-scan` version from npm. |
 
-Outputs: `score`, `grade`, `sarif-file`.
+Outputs: `score`, `grade`, `new-findings` (with `baseline`), `sarif-file`.
 
 GitHub shows at most 10 warning annotations per step on the diff; the heaviest checks come first. To keep every finding as a code scanning alert in the **Security** tab, set `upload-sarif: true` and grant the permission. Private repositories need GitHub Advanced Security for this.
 
@@ -319,6 +322,25 @@ GitHub shows at most 10 warning annotations per step on the diff; the heaviest c
 ```
 
 Other CI systems can run the CLI directly: `npx nuxt-ui-scan --sarif nuxt-ui-scan.sarif --fail-under 80`.
+
+### Adopting on an existing codebase
+
+An existing app usually starts with a low score, and a `fail-under` above it breaks every pull request. Record the current findings in a baseline instead, commit it, and fail only on new ones:
+
+```bash
+npx nuxt-ui-scan --update-baseline   # writes .nuxt-ui-scan-baseline.json in the project directory
+```
+
+```yaml
+      - uses: cnkbekir/nuxt-ui-scan@v0
+        with:
+          baseline: .nuxt-ui-scan-baseline.json   # relative to the repository root, e.g. apps/web/.nuxt-ui-scan-baseline.json
+```
+
+- A finding is matched by rule, file and the offending code, not by line number, so edits elsewhere in a file don't make it new.
+- Only new findings are annotated on the diff. New suggestions are annotated but never fail the job.
+- The run reports how many baseline findings were fixed. Run `--update-baseline` again to drop them, so they can't come back unnoticed.
+- `--baseline` can be combined with `--fail-under`.
 
 ---
 

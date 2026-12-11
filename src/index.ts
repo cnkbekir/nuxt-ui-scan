@@ -11,6 +11,15 @@ export { rules } from './rules/index.js';
 export { reportSARIF, reportGitHubAnnotations } from './reporters/sarif.js';
 export { ruleNotes, ruleDocsUrl, ruleSlug, DOCS_URL } from './rules/notes.js';
 export type { RuleNote } from './rules/notes.js';
+export {
+  applyBaseline,
+  createBaseline,
+  fingerprint,
+  readBaseline,
+  serializeBaseline,
+  DEFAULT_BASELINE_FILE,
+} from './core/baseline.js';
+export type { Baseline, BaselineEntry, BaselineComparison } from './core/baseline.js';
 export { loadConfig } from './core/config.js';
 export type { ScanConfig } from './core/config.js';
 export { createMcpServer } from './mcp/server.js';
