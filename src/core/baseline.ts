@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { AuditSummary } from '../types/result.js';
 import type { RuleViolation } from '../types/rule.js';
+import { violationSeverity } from './severity.js';
 
 /**
  * A baseline records the findings a project already has, so CI can fail only on new ones.
@@ -132,11 +133,15 @@ export function applyBaseline(summary: AuditSummary, baseline: Baseline): Baseli
   return comparison;
 }
 
-/** New findings of scored checks: the ones that fail a baseline run. Suggestions never fail. */
+/**
+ * New findings at `error` severity: the ones that fail a baseline run. Suggestions and anything the config
+ * sets to `warn` never fail it.
+ */
 export function newCheckFindings(summary: AuditSummary): number {
-  return summary.results
-    .filter((r) => r.kind !== 'suggestion')
-    .reduce((s, r) => s + r.violations.filter((v) => v.baselineState === 'new').length, 0);
+  return summary.results.reduce(
+    (s, r) => s + r.violations.filter((v) => v.baselineState === 'new' && violationSeverity(r, v) === 'error').length,
+    0
+  );
 }
 
 /** Code-point order: the same on every machine, unlike localeCompare. */

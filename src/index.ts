@@ -20,6 +20,14 @@ export {
   DEFAULT_BASELINE_FILE,
 } from './core/baseline.js';
 export type { Baseline, BaselineEntry, BaselineComparison } from './core/baseline.js';
-export { loadConfig } from './core/config.js';
+export {
+  applyRuleConfig,
+  violationSeverity,
+  errorFindings,
+  warnFindings,
+  defaultSeverity,
+} from './core/severity.js';
+export type { Severity, RuleOverride, RuleConfig } from './core/severity.js';
+export { loadConfig, parseConfig } from './core/config.js';
 export type { ScanConfig } from './core/config.js';
 export { createMcpServer } from './mcp/server.js';

@@ -1,6 +1,7 @@
 import type { AuditContext } from '../types/context.js';
 import type { Rule, RuleResult, Category } from '../types/rule.js';
 import type { AuditSummary, CategoryScore, Grade } from '../types/result.js';
+import { isUnscoredWarn } from './severity.js';
 
 export const CATEGORY_WEIGHTS: Record<Category, number> = {
   foundation: 20,
@@ -13,7 +14,9 @@ export const CATEGORY_WEIGHTS: Record<Category, number> = {
 
 /**
  * Scoring model:
- * - Only `check` rules that applied to the project count. Suggestions never move the score.
+ * - Only `check` rules that applied to the project count. Suggestions never move the score, and neither does
+ *   a check the config sets to `warn` (unless a path override sets some of its findings to `error`).
+ * - A check passes when it has no `error` finding (see severity.ts).
  * - Inside a category, each applicable check contributes its weight when it passes.
  * - Categories with no applicable checks drop out and the remaining category
  *   weights are re-normalized to 100, so a project is never rewarded or punished
@@ -30,7 +33,7 @@ export function calculateScore(
 
   const scored = results.filter((r) => {
     const rule = ruleById.get(r.ruleId);
-    return rule && rule.kind === 'check' && !r.notApplicable;
+    return rule && rule.kind === 'check' && !r.notApplicable && !isUnscoredWarn(r);
   });
 
   const raw = categories.map((category) => {

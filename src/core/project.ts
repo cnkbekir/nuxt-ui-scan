@@ -4,6 +4,7 @@ import { buildContext } from './context.js';
 import { loadConfig, type ScanConfig } from './config.js';
 import { listFilesSync, parseFile, readProjectFile } from './parser.js';
 import { runAudit, runRuleSync, selectRules } from './runner.js';
+import { applyRuleConfig } from './severity.js';
 import type { AuditContext, ParsedFile } from '../types/context.js';
 import type { AuditSummary } from '../types/result.js';
 import type { Rule, RuleViolation } from '../types/rule.js';
@@ -149,7 +150,7 @@ class Project {
     }
     this.fresh = false;
     // Kept until a file or the config changes: an event for a file that is not scanned costs no run.
-    this.summary ??= runAudit(this.context(), { ignoreRules: this.config.ignoreRules });
+    this.summary ??= runAudit(this.context(), this.config);
     return this.summary;
   }
 
@@ -164,7 +165,9 @@ class Project {
       byFile = new Map();
       const ctx = this.context();
       if (selectRules(ctx, [rule], this.config.ignoreRules).length > 0) {
-        for (const violation of runRuleSync(ctx, rule).violations) {
+        // Path overrides set to `off` apply here too. `warn` / `error` are left to the ESLint config's own severity.
+        const [result] = applyRuleConfig([runRuleSync(ctx, rule)], this.config, this.root);
+        for (const violation of result!.violations) {
           const target = key(path.resolve(this.root, violation.filePath));
           const list = byFile.get(target);
           if (list) list.push(violation);

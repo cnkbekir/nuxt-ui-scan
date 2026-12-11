@@ -14,6 +14,10 @@ inputs:
     description: 'Fail the step when the score (0-100) is below this value. Empty: never fail on score'
     required: false
     default: ''
+  fail-on:
+    description: 'Fail on any finding at this severity: error (failed checks and rules set to "error") or warn (any finding). Empty: off'
+    required: false
+    default: ''
   baseline:
     description: 'Baseline file (create it with `npx nuxt-ui-scan --update-baseline`). Fail only on findings it does not have, and annotate only those. Empty: no baseline'
     required: false
@@ -69,6 +73,7 @@ runs:
       env:
         INPUT_DIRECTORY: ${{ inputs.directory }}
         INPUT_FAIL_UNDER: ${{ inputs.fail-under }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_BASELINE: ${{ inputs.baseline }}
         INPUT_IGNORE: ${{ inputs.ignore }}
         INPUT_IGNORE_PATHS: ${{ inputs.ignore-paths }}
@@ -79,6 +84,7 @@ runs:
       run: |
         args=("$INPUT_DIRECTORY" --sarif "$INPUT_SARIF_FILE")
         [[ -n "$INPUT_FAIL_UNDER" ]] && args+=(--fail-under "$INPUT_FAIL_UNDER")
+        [[ -n "$INPUT_FAIL_ON" ]] && args+=(--fail-on "$INPUT_FAIL_ON")
         [[ -n "$INPUT_BASELINE" ]] && args+=(--baseline "$INPUT_BASELINE")
         [[ -n "$INPUT_IGNORE" ]] && args+=(--ignore "$INPUT_IGNORE")
         [[ -n "$INPUT_IGNORE_PATHS" ]] && args+=(--ignore-paths "$INPUT_IGNORE_PATHS")

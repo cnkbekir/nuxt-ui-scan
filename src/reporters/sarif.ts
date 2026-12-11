@@ -1,7 +1,8 @@
 import path from 'node:path';
 import { violationFingerprint } from '../core/baseline.js';
+import { violationSeverity } from '../core/severity.js';
 import type { AuditSummary } from '../types/result.js';
-import type { Rule, RuleKind, RuleViolation } from '../types/rule.js';
+import type { Rule, RuleKind, RuleResult, RuleViolation } from '../types/rule.js';
 
 const INFORMATION_URI = 'https://github.com/cnkbekir/nuxt-ui-scan';
 const DOCS_URI = 'https://cnkbekir.github.io/nuxt-ui-scan';
@@ -30,6 +31,11 @@ export function relativeUri(filePath: string, summary: AuditSummary, baseDir = s
 
 function level(kind: RuleKind | undefined): 'warning' | 'note' {
   return kind === 'suggestion' ? 'note' : 'warning';
+}
+
+/** `error` findings (failed checks by default) are SARIF warnings; `warn` ones (suggestions by default) notes. */
+function findingLevel(r: RuleResult, v: RuleViolation, kind: RuleKind | undefined): 'warning' | 'note' {
+  return violationSeverity({ kind, severity: r.severity }, v) === 'error' ? 'warning' : 'note';
 }
 
 function message(v: RuleViolation): string {
@@ -70,7 +76,7 @@ export function reportSARIF(summary: AuditSummary, rules: Rule[], version: strin
     return r.violations.map((v) => ({
       ruleId: r.ruleId,
       ruleIndex: ruleIndex.get(r.ruleId),
-      level: level(kind),
+      level: findingLevel(r, v, kind),
       message: { text: message(v) },
       locations: [
         {
@@ -133,7 +139,8 @@ export function reportGitHubAnnotations(summary: AuditSummary, rules: Rule[], op
       if (v.line) props.push(`line=${v.line}`);
       if (v.line && v.column) props.push(`col=${v.column}`);
       props.push(`title=${escapeProperty(`${r.ruleId} ${rule?.name ?? ''}`.trim())}`);
-      lines.push(`::${kind === 'suggestion' ? 'notice' : 'warning'} ${props.join(',')}::${escapeData(message(v))}`);
+      const command = findingLevel(r, v, kind) === 'warning' ? 'warning' : 'notice';
+      lines.push(`::${command} ${props.join(',')}::${escapeData(message(v))}`);
     }
   }
   return lines.join('\n');

@@ -14,6 +14,7 @@ import {
   type Baseline,
 } from './core/baseline.js';
 import { loadConfig } from './core/config.js';
+import { errorFindings } from './core/severity.js';
 import { createContext } from './core/context.js';
 import { applyFixes, computeFixes, type ApplyFixesSummary } from './core/fixer.js';
 import { runAudit } from './core/runner.js';
@@ -53,6 +54,7 @@ cli
   .option('--sarif <file>', 'Also write a SARIF 2.1.0 report (GitHub code scanning) to <file>')
   .option('--annotations', 'Also print GitHub Actions annotations so findings show on the pull request diff')
   .option('--fail-under <score>', 'Exit with code 1 if the score is below the threshold')
+  .option('--fail-on <severity>', 'Exit with code 1 on any finding at this severity or above: error or warn')
   .option('--baseline <file>', 'Fail only on findings that are not in this baseline file (see --update-baseline)')
   .option('--update-baseline', `Write the current findings to the baseline file (--baseline <file>, default ${DEFAULT_BASELINE_FILE})`)
   .option('--framework <type>', 'Force framework: nuxt or vue-spa (auto-detected by default)')
@@ -67,9 +69,15 @@ cli
     const framework = (options.framework as FrameworkType | undefined) ?? config.framework;
     const ignoreRules = Array.from(new Set([...(config.ignoreRules ?? []), ...splitList(options.ignore)]));
     const ignorePaths = [...(config.ignorePaths ?? []), ...splitList(options.ignorePaths)];
+    const ruleConfig = { rules: config.rules, overrides: config.overrides };
+    const failOn = options.failOn as unknown;
 
     if (failUnder !== undefined && Number.isNaN(failUnder)) {
       console.error('nuxt-ui-scan: --fail-under expects a number.');
+      process.exit(2);
+    }
+    if (failOn !== undefined && failOn !== 'error' && failOn !== 'warn') {
+      console.error('nuxt-ui-scan: --fail-on expects error or warn.');
       process.exit(2);
     }
     if (options.annotations && (options.json || options.prompt)) {
@@ -115,15 +123,15 @@ cli
         spinner.start('Scanning project…');
       }
       let ctx = await createContext(projectDir, { framework, ignore: ignorePaths });
-      summary = await runAudit(ctx, { ignoreRules });
+      summary = await runAudit(ctx, { ignoreRules, ...ruleConfig });
 
       if (shouldFix) {
         beforeScore = summary.totalScore;
-        const computed = computeFixes(ctx, ignoreRules);
+        const computed = computeFixes(ctx, ignoreRules, ruleConfig);
         fixSummary = applyFixes(computed, dryRun);
         if (!dryRun && fixSummary.fixesApplied > 0) {
           ctx = await createContext(projectDir, { framework, ignore: ignorePaths });
-          summary = await runAudit(ctx, { ignoreRules });
+          summary = await runAudit(ctx, { ignoreRules, ...ruleConfig });
         }
       }
 
@@ -200,7 +208,19 @@ cli
       if (!machine) p.log.error(pc.red(`Score ${summary.totalScore} is below threshold ${failUnder}`));
       failed = true;
     }
-    const newIssues = baseline ? newCheckFindings(summary) : 0;
+    if (failOn) {
+      // With a baseline, known findings are accepted: only new ones count.
+      const counted = summary.results.reduce(
+        (s, r) => s + (failOn === 'warn' ? r.violations : errorFindings(r)).filter((v) => !baseline || v.baselineState === 'new').length,
+        0
+      );
+      if (counted > 0) {
+        if (!machine) p.log.error(pc.red(`${counted} finding(s) at ${failOn}${failOn === 'warn' ? ' or error' : ''} severity${baseline ? ' not in the baseline' : ''}`));
+        failed = true;
+      }
+    }
+    // --fail-on already counted the new findings.
+    const newIssues = baseline && !failOn ? newCheckFindings(summary) : 0;
     if (newIssues > 0) {
       if (!machine) p.log.error(pc.red(`${newIssues} new issue(s) not in the baseline`));
       failed = true;

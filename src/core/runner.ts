@@ -2,9 +2,10 @@ import type { AuditContext } from '../types/context.js';
 import type { Rule, RuleResult } from '../types/rule.js';
 import type { AuditSummary } from '../types/result.js';
 import { calculateScore } from './scoring.js';
+import { applyRuleConfig, type RuleConfig } from './severity.js';
 import { rules as defaultRules } from '../rules/index.js';
 
-export interface RunAuditOptions {
+export interface RunAuditOptions extends RuleConfig {
   ruleSet?: Rule[];
   ignoreRules?: string[];
 }
@@ -108,5 +109,5 @@ export async function runAudit(ctx: AuditContext, options?: RunAuditOptions | Ru
     );
   }
 
-  return calculateScore(results, rulesToRun, ctx, warnings);
+  return calculateScore(applyRuleConfig(results, opts, ctx.root), rulesToRun, ctx, warnings);
 }

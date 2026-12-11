@@ -40,13 +40,14 @@ function resolveOptions(args: ScanArgs) {
     framework: args.framework ?? config.framework,
     ignoreRules: Array.from(new Set([...(config.ignoreRules ?? []), ...(args.ignoreRules ?? [])])),
     ignorePaths: [...(config.ignorePaths ?? []), ...(args.ignorePaths ?? [])],
+    ruleConfig: { rules: config.rules, overrides: config.overrides },
   };
 }
 
 async function audit(args: ScanArgs) {
   const o = resolveOptions(args);
   const ctx = await createContext(o.projectDir, { framework: o.framework, ignore: o.ignorePaths });
-  return { ...o, ctx, summary: await runAudit(ctx, { ignoreRules: o.ignoreRules }) };
+  return { ...o, ctx, summary: await runAudit(ctx, { ignoreRules: o.ignoreRules, ...o.ruleConfig }) };
 }
 
 function explain(id: string): string | undefined {
@@ -64,7 +65,11 @@ function explain(id: string): string | undefined {
     lines.push('', '## Why it matters', note.why, '', '## What it detects', note.detects);
     lines.push('', '## Flagged', '```vue', note.bad, '```', '', '## Passes', '```vue', note.good, '```');
   }
-  lines.push('', `Ignore with \`--ignore ${rule.id}\` or \`"ignoreRules": ["${rule.id}"]\` in .scanrc.json.`, `Docs: ${ruleDocsUrl(rule.id)}`);
+  lines.push(
+    '',
+    `Ignore with \`--ignore ${rule.id}\` or \`"rules": { "${rule.id}": "off" }\` in .scanrc.json ("warn" keeps it reported but unscored; "overrides" sets it per path).`,
+    `Docs: ${ruleDocsUrl(rule.id)}`
+  );
   return lines.join('\n');
 }
 
@@ -113,7 +118,7 @@ export function createMcpServer(version: string): McpServer {
       try {
         const dryRun = args.dryRun ?? true;
         const before = await audit(args);
-        const fixes = applyFixes(computeFixes(before.ctx, before.ignoreRules), dryRun);
+        const fixes = applyFixes(computeFixes(before.ctx, before.ignoreRules, before.ruleConfig), dryRun);
         const lines = [`${dryRun ? 'Would apply' : 'Applied'} ${fixes.fixesApplied} fix(es) in ${fixes.filesChanged} file(s).`];
         for (const f of fixes.details.filter((d) => d.edits.length > 0)) {
           lines.push('', `- ${f.relativePath}`);

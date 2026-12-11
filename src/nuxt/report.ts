@@ -2,6 +2,7 @@ import path from 'node:path';
 import pc from 'picocolors';
 import type { AuditSummary } from '../types/result.js';
 import type { Rule, RuleViolation } from '../types/rule.js';
+import { errorFindings } from '../core/severity.js';
 
 /** New findings listed in full after a save. The rest is counted, so one bad change cannot flood the terminal. */
 const CHANGE_LIMIT = 10;
@@ -22,7 +23,12 @@ function relative(summary: AuditSummary, filePath: string): string {
 
 const location = (summary: AuditSummary, v: RuleViolation): string => `${relative(summary, v.filePath)}${v.line ? `:${v.line}` : ''}`;
 
-const failedChecks = (summary: AuditSummary) => summary.results.filter((r) => r.kind === 'check' && !r.passed);
+/**
+ * Rules with `error` findings (failed checks, and suggestions the config sets to `error`), keeping only those:
+ * `warn` findings are not shown.
+ */
+const failedChecks = (summary: AuditSummary) =>
+  summary.results.map((r) => ({ ...r, violations: errorFindings(r) })).filter((r) => r.violations.length > 0);
 
 /** The failing checks' findings, by file, in the order the rules ran. */
 function byFile(summary: AuditSummary): Map<string, Finding[]> {

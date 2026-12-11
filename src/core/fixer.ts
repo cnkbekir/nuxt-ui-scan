@@ -11,6 +11,7 @@ import { overlayVModelOpenRule } from '../rules/interaction/overlay-v-model-open
 import { inputTypesPresentRule } from '../rules/forms/input-types-present.js';
 import { noConsoleLogsRule } from '../rules/production/no-console-logs.js';
 import { selectRules } from './runner.js';
+import { applyRuleConfig, type RuleConfig } from './severity.js';
 import type { Rule, RuleResult } from '../types/rule.js';
 
 /** Rules with an auto-fix. */
@@ -21,7 +22,7 @@ const FIXABLE_RULES: Rule[] = [overlayVModelOpenRule, semanticUiColorRule, input
  * exemption a rule has (Nitro server logs, logging helpers, registered theme colors, framework and Nuxt UI version
  * gating, --ignore) applies to its fix too, and the two cannot drift apart.
  */
-function reportedLocations(ctx: AuditContext, ignoreRules: string[]): Map<string, Set<string>> {
+function reportedLocations(ctx: AuditContext, ignoreRules: string[], ruleConfig?: RuleConfig): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>();
   for (const rule of selectRules(ctx, FIXABLE_RULES, ignoreRules)) {
     let res: RuleResult;
@@ -31,6 +32,8 @@ function reportedLocations(ctx: AuditContext, ignoreRules: string[]): Map<string
       continue; // a crashing rule fixes nothing
     }
     if (!res || typeof (res as any).then === 'function' || res.notApplicable) continue;
+    // Paths where the config turns the rule off are not fixed either.
+    [res] = applyRuleConfig([{ ...res, ruleId: rule.id, kind: rule.kind }], ruleConfig, ctx.root) as [RuleResult];
     out.set(rule.id, new Set(res.violations.map((v) => `${v.filePath}:${v.line ?? ''}`)));
   }
   return out;
@@ -176,7 +179,7 @@ function collectConsoleRemovalEdits(file: ParsedFile): FixEdit[] {
 /**
  * Computes safe, non-overlapping AST-based edits for fixable rules.
  */
-export function computeFixes(ctx: AuditContext, ignoreRules: string[] = []): FileFixResult[] {
+export function computeFixes(ctx: AuditContext, ignoreRules: string[] = [], ruleConfig?: RuleConfig): FileFixResult[] {
   const ignoreSet = new Set(ignoreRules);
   // v-model:open and semantic colors are Nuxt UI v3+ APIs: rewriting a v2 project would break it.
   if (ctx.nuxtUiMajor !== undefined && ctx.nuxtUiMajor < 3) {
@@ -184,7 +187,7 @@ export function computeFixes(ctx: AuditContext, ignoreRules: string[] = []): Fil
     ignoreSet.add('PRODUCTION_006');
   }
   const byFile = new Map<string, FileFixResult>();
-  const reported = reportedLocations(ctx, [...ignoreSet]);
+  const reported = reportedLocations(ctx, [...ignoreSet], ruleConfig);
   for (const id of ['INTERACTION_006', 'PRODUCTION_006', 'FORMS_003', 'PRODUCTION_001']) if (!reported.has(id)) ignoreSet.add(id);
 
   const addEdits = (file: ParsedFile, candidates: FixEdit[]) => {
