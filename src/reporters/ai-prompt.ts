@@ -2,14 +2,16 @@ import path from 'node:path';
 import type { AuditSummary } from '../types/result.js';
 import type { Rule, RuleResult } from '../types/rule.js';
 import { ruleDocsUrl, ruleNotes } from '../rules/notes.js';
+import { errorFindings, warnFindings } from '../core/severity.js';
 
 export function generateAIPrompt(summary: AuditSummary, rules: Rule[]): string {
   const ruleById = new Map(rules.map((r) => [r.id, r]));
   const rel = (file: string) => (path.isAbsolute(file) ? path.relative(summary.projectRoot, file) || file : file);
   const lines: string[] = [];
 
-  const checks = summary.results.filter((r) => r.kind !== 'suggestion' && !r.passed);
-  const suggestions = summary.results.filter((r) => r.kind === 'suggestion' && !r.passed);
+  // `error` findings are required; `warn` ones (suggestions, and checks the config relaxes) are optional.
+  const checks = summary.results.map((r) => ({ ...r, violations: errorFindings(r) })).filter((r) => r.violations.length > 0);
+  const suggestions = summary.results.map((r) => ({ ...r, violations: warnFindings(r) })).filter((r) => r.violations.length > 0);
 
   lines.push('# Nuxt UI Scan — Remediation Plan', '');
   lines.push(`Project: \`${summary.projectRoot}\` (${summary.framework})`);

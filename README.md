@@ -126,6 +126,7 @@ Options:
   --sarif <file>         Also write a SARIF 2.1.0 report (GitHub code scanning) to <file>
   --annotations          Also print GitHub Actions annotations (findings on the pull request diff)
   --fail-under <score>   Exit with code 1 if score is below specified threshold
+  --fail-on <severity>   Exit with code 1 on any finding at this severity: error or warn (see "rules" below)
   --baseline <file>      Exit with code 1 only on findings that are not in the baseline file
   --update-baseline      Write the current findings to the baseline (--baseline <file>, default .nuxt-ui-scan-baseline.json)
   --framework <type>     Specify target framework: 'nuxt' or 'vue-spa' (auto-detected by default)
@@ -145,9 +146,25 @@ You can also place a `.scanrc.json` or `nuxt-ui-scan.config.json` in your projec
 {
   "framework": "vue-spa",
   "ignoreRules": ["PRODUCTION_005", "A11Y_004"],
-  "ignorePaths": ["playground/**"]
+  "ignorePaths": ["playground/**"],
+  "rules": { "FORMS_006": "warn", "PRODUCTION_004": "off", "A11Y_005": "error" },
+  "overrides": [
+    { "files": ["app/components/content/examples/**"], "rules": { "FORMS_006": "off", "A11Y_003": "warn" } }
+  ]
 }
 ```
+
+`rules` sets a severity per rule:
+
+| Severity | Effect |
+| :--- | :--- |
+| `off` | Not reported. Off everywhere means the rule doesn't run (same as `ignoreRules`). |
+| `warn` | Reported, but not scored and never fails the run. Default for suggestions. |
+| `error` | Scored (checks) and fails `--fail-on error`. Default for checks. A suggestion set to `error` fails `--fail-on error` too, but still doesn't move the score. |
+
+`overrides` sets severities for some paths only, without dropping those files for every other rule (as `ignorePaths` does). `files` are globs relative to the project root; when several overrides match a file, the last one wins. A check passes when it has no `error` finding left, so relaxing it for docs demos stops them from lowering the score.
+
+`--fail-on error` fails the run on any `error` finding; `--fail-on warn` on any finding at all. With `--baseline`, only new findings count. In ESLint, `off` (per rule and per path) applies, while `warn` / `error` come from the ESLint config as usual.
 
 ### Examples
 
@@ -230,7 +247,7 @@ app/pages/index.vue
 | `uiScan.eslint` | `true` | Add the scored checks to the ESLint config. `'all'` adds the suggestions too, `false` leaves ESLint alone. |
 | `uiScan.report` | `true` | Print the score and the failing checks when the dev server starts, and what each save did to the findings. |
 
-Each scan rule is one ESLint rule, named after its ID: `A11Y_001` is `nuxt-ui-scan/a11y-001`. Change a severity or turn a rule off like any other ESLint rule, or with `ignoreRules` in `.scanrc.json`, which the CLI, the MCP server and ESLint all read:
+Each scan rule is one ESLint rule, named after its ID: `A11Y_001` is `nuxt-ui-scan/a11y-001`. Change a severity or turn a rule off like any other ESLint rule, or with `ignoreRules` / `"rules": { "ID": "off" }` / `overrides` in `.scanrc.json`, which the CLI, the MCP server and ESLint all read:
 
 ```js
 // eslint.config.mjs
@@ -300,6 +317,7 @@ jobs:
 | `ignore` | – | Comma-separated rule IDs to skip. |
 | `ignore-paths` | – | Comma-separated globs to exclude. |
 | `framework` | auto | `nuxt` or `vue-spa`. |
+| `fail-on` | – | `error` or `warn`: fail on any finding at that severity (see [`rules`](#configuration-file-scanrcjson)). |
 | `baseline` | – | Baseline file: fail only on new findings and annotate only those. See [Adopting on an existing codebase](#adopting-on-an-existing-codebase). |
 | `annotations` | `true` | Show findings on the pull request diff. |
 | `sarif-file` | `nuxt-ui-scan.sarif` | Where to write the SARIF report. |

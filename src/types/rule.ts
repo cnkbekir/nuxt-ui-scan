@@ -17,6 +17,8 @@ export interface RuleViolation {
   fixSuggestion: string;
   /** Set only when the scan ran against a baseline (`--baseline`): whether the baseline already had this finding. */
   baselineState?: 'new' | 'known';
+  /** Set only when a path override in the config gives this finding a severity other than its rule's. */
+  severity?: 'warn' | 'error';
 }
 
 export interface RuleResult {
@@ -28,6 +30,11 @@ export interface RuleResult {
   notApplicable?: boolean;
   /** Filled in by the runner. */
   kind?: RuleKind;
+  /**
+   * Set only when the config gives the rule a severity other than its kind's default (checks `error`,
+   * suggestions `warn`). A check at `warn` is not scored.
+   */
+  severity?: 'warn' | 'error';
 }
 
 export interface Rule {

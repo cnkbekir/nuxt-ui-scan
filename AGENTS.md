@@ -45,9 +45,12 @@ This document outlines architectural decisions, design patterns, testing strateg
   ```json
   {
     "framework": "vue-spa",
-    "ignoreRules": ["PRODUCTION_004", "FOUNDATION_002"]
+    "ignoreRules": ["PRODUCTION_004", "FOUNDATION_002"],
+    "rules": { "FORMS_006": "warn" },
+    "overrides": [{ "files": ["docs/**"], "rules": { "A11Y_003": "off" } }]
   }
   ```
+- Severity (`src/core/severity.ts`) is applied once, in `runAudit` (`applyRuleConfig`), so the CLI, MCP, Nuxt module and fixer agree. A check passes when it has no `error` finding; a check at `warn` is not scored. `RuleResult.severity` / `RuleViolation.severity` are set only when they differ from the default, so the JSON shape doesn't change without config. Reporters must split findings with `errorFindings` / `warnFindings`, not by `kind`.
 
 ---
 

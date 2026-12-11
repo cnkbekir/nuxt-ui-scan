@@ -133,6 +133,17 @@ describe('ESLint plugin', () => {
     expect(await lint(eslint())).toEqual(['pages/index.vue nuxt-ui-scan/a11y-001:4']);
   });
 
+  it('drops findings in paths an override turns off', async () => {
+    write({
+      'package.json': PACKAGE,
+      '.scanrc.json': JSON.stringify({ overrides: [{ files: ['pages/demo/**'], rules: { A11Y_002: 'off' } }] }),
+      'app.vue': APP,
+      'pages/index.vue': sfc('<img src="/a.png">'),
+      'pages/demo/a.vue': sfc('<img src="/b.png">'),
+    });
+    expect(await lint(eslint())).toEqual(['pages/index.vue nuxt-ui-scan/a11y-002:2']);
+  });
+
   it('scans the nearest package, or the folder named in settings', async () => {
     write({
       'package.json': '{}',

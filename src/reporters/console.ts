@@ -3,6 +3,7 @@ import * as p from '@clack/prompts';
 import pc from 'picocolors';
 import type { AuditSummary } from '../types/result.js';
 import type { Rule, RuleResult } from '../types/rule.js';
+import { errorFindings, violationSeverity, warnFindings } from '../core/severity.js';
 
 export interface ConsoleReportOptions {
   /** Show every violation and suggestion detail instead of a capped preview. */
@@ -27,8 +28,11 @@ export function reportConsole(summary: AuditSummary, rules: Rule[], options: Con
   });
   p.log.step(`${pc.bold('Categories')}\n${lines.join('\n')}`);
 
-  const failedChecks = summary.results.filter((r) => r.kind !== 'suggestion' && !r.passed);
-  const suggestions = summary.results.filter((r) => r.kind === 'suggestion' && !r.passed);
+  // Split by severity: `error` findings fail, `warn` ones (suggestions, and checks the config relaxes) don't.
+  const only = (pick: (r: RuleResult) => RuleResult['violations']) => (r: RuleResult) => ({ ...r, violations: pick(r) });
+  const failedChecks = summary.results.map(only(errorFindings)).filter((r) => r.violations.length > 0);
+  const warnedChecks = summary.results.filter((r) => r.kind !== 'suggestion').map(only(warnFindings)).filter((r) => r.violations.length > 0);
+  const suggestions = summary.results.filter((r) => r.kind === 'suggestion').map(only(warnFindings)).filter((r) => r.violations.length > 0);
 
   if (failedChecks.length > 0) {
     const issueCount = failedChecks.reduce((s, r) => s + r.violations.length, 0);
@@ -36,6 +40,11 @@ export function reportConsole(summary: AuditSummary, rules: Rule[], options: Con
     p.log.error(`${pc.bold(pc.red(`${failedChecks.length} check(s) failed · ${issueCount} issue(s)`))}\n\n${blocks.join('\n\n')}`);
   } else {
     p.log.success(pc.green('All applicable checks passed.'));
+  }
+
+  if (warnedChecks.length > 0) {
+    const blocks = warnedChecks.map((r) => renderResult(r, ruleById.get(r.ruleId), rel, options.verbose, pc.yellow('!')));
+    p.log.warn(`${pc.bold(pc.yellow(`${warnedChecks.length} check(s) with warn findings`))} ${pc.dim('(set in config; they do not lower the score)')}\n\n${blocks.join('\n\n')}`);
   }
 
   if (suggestions.length > 0) {
@@ -69,8 +78,8 @@ ${renderNew(summary, ruleById, rel)}`);
   p.outro(`Score: ${pc.bold(String(summary.totalScore))}/100 — Grade ${gradeColor(pc.bold(summary.grade))}${hint}`);
 }
 
-function renderResult(r: RuleResult, rule: Rule | undefined, rel: (f: string) => string, verbose?: boolean): string {
-  const header = `  ${pc.red('✗')} ${pc.bold(r.ruleId)} ${rule?.name ?? ''} ${pc.dim(`(${r.violations.length})`)}`;
+function renderResult(r: RuleResult, rule: Rule | undefined, rel: (f: string) => string, verbose?: boolean, mark = pc.red('✗')): string {
+  const header = `  ${mark} ${pc.bold(r.ruleId)} ${rule?.name ?? ''} ${pc.dim(`(${r.violations.length})`)}`;
   const shown = verbose ? r.violations : r.violations.slice(0, PREVIEW_LIMIT);
   const body = shown.map((v) => {
     const loc = v.line ? `:${v.line}` : '';
@@ -89,7 +98,7 @@ function renderNew(summary: AuditSummary, ruleById: Map<string, Rule>, rel: (f: 
       r.violations
         .filter((v) => v.baselineState === 'new')
         .map((v) => {
-          const mark = r.kind === 'suggestion' ? pc.cyan('•') : pc.red('✗');
+          const mark = violationSeverity(r, v) === 'error' ? pc.red('✗') : pc.yellow('!');
           const loc = `${rel(v.filePath)}${v.line ? `:${v.line}` : ''}`;
           return `  ${mark} ${pc.bold(r.ruleId)} ${ruleById.get(r.ruleId)?.name ?? ''}  ${pc.dim(loc)}`;
         })

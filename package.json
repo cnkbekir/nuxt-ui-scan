@@ -93,6 +93,7 @@
     "cac": "^6.7.14",
     "fast-glob": "^3.3.3",
     "picocolors": "^1.1.1",
+    "picomatch": "^4.0.5",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
@@ -111,6 +112,7 @@
     "@nuxt/kit": "^3.21.11",
     "@nuxt/schema": "^3.21.11",
     "@types/node": "^22.15.0",
+    "@types/picomatch": "^4.0.3",
     "eslint": "^9.39.5",
     "tsup": "^8.4.0",
     "typescript": "^5.8.0",
