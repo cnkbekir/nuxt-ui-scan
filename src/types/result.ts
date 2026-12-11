@@ -28,4 +28,10 @@ export interface AuditSummary {
   filesScanned: number;
   timestamp: string;
   warnings: string[];
+  /** Set only when the scan ran against a baseline (`--baseline`). */
+  baseline?: {
+    newFindings: number;
+    knownFindings: number;
+    resolvedFindings: number;
+  };
 }
