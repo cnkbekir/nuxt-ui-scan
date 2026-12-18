@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import type { ElementNode } from '../../core/template.js';
-import { classText, directiveExp, findElements, getDirective, getEvent, getStaticProp, hasEvent, hasProp, isTag, normalizeTag, templateFiles } from '../../core/template.js';
+import { classText, directiveExp, findElements, getDirective, getEvent, getProp, getStaticProp, hasEvent, hasProp, isTag, normalizeTag, templateFiles } from '../../core/template.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
 const ID = 'A11Y_007';
@@ -72,7 +72,7 @@ const DISMISS_ACTION =
   /(?:^|[^A-Za-z])(close|hide|dismiss|deselect|unselect|clear|collapse)|[a-z](Close|Hide|Dismiss|Deselect|Unselect|Clear|Collapse)(?![a-z])|(?<![=!<>])=\s*(false|null|undefined)\b(?!\s*[=&|?])|\bset\w*\(\s*(null|undefined|false)\s*\)/;
 
 /** A handler that does nothing but close: `close`, `close()`, `closeMenu()`, `open = false`. `close(); edit()` does more. */
-const ONLY_DISMISS = /^\s*(?:(?:close|hide|dismiss)(?:Menu|Popover|Modal|Dropdown|Panel|Dialog|Drawer|Sidebar|Overlay|Tooltip)?\s*(?:\(\s*\))?|[\w$.]+\s*=\s*false)\s*;?\s*$/;
+const ONLY_DISMISS = /^\s*(?:(?:close|hide|dismiss)(?:Menu|Popover|Modal|Dropdown|Panel|Dialog|Drawer|Sidebar|Overlay|Tooltip)?\s*(?:\(\s*\))?|[\w$.]*(?:[oO]pen|[sS]how|[vV]isible|[eE]xpanded)\w*\s*=\s*false)\s*;?\s*$/;
 
 /** Overlays that close on Escape: a click-to-dismiss inside them duplicates a keyboard path. */
 const ESCAPABLE_OVERLAYS = ['UPopover', 'UModal', 'USlideover', 'UDrawer', 'UTooltip', 'UContextMenu', 'UDropdownMenu'];
@@ -85,7 +85,8 @@ function isMouseOnlyConvenience(
   const mods = modifiers(click);
   const dismisses = DISMISS_ACTION.test(directiveExp(click as any) ?? '');
   if (mods.includes('self') && dismisses) return true;
-  if (ONLY_DISMISS.test(directiveExp(click as any) ?? '') && ancestors.some((a) => ESCAPABLE_OVERLAYS.includes(normalizeTag(a.tag)))) {
+  const escapable = (a: ElementNode) => ESCAPABLE_OVERLAYS.includes(normalizeTag(a.tag)) && getProp(a, 'dismissible')?.kind !== 'bound' && getStaticProp(a, 'dismissible') !== 'false';
+  if (ONLY_DISMISS.test(directiveExp(click as any) ?? '') && ancestors.some(escapable)) {
     return true;
   }
   const cls = classText(el).split(/[\s'"`]+/);

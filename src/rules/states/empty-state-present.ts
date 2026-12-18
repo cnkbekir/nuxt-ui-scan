@@ -24,7 +24,7 @@ function hasConditional(el: ElementNode): boolean {
 /** SCREAMING_CASE names are constants by convention (`NAVIGATION_ITEMS` imported from a config file). */
 const CONSTANT_NAME = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/;
 const COUNT_ARG = String.raw`(?:\d+|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)`;
-const FIXED_CALL = new RegExp(String.raw`^(?:[\w$]+\.)?(?:range|times|Array)\(\s*${COUNT_ARG}(?:\s*,\s*${COUNT_ARG})*\s*\)`);
+const FIXED_CALL = new RegExp(String.raw`^(?:[\w$]+\.)?(?:range|times|Array)\(\s*${COUNT_ARG}(?:\s*,\s*${COUNT_ARG})*\s*\)(?:\s*\.(?:map|fill)\([^]*\))?\s*$`);
 
 const FIXED_FACTORIES = new Set(['Array.from', 'Array', 'Object.keys', 'Object.values', 'Object.entries', 'computed']);
 
@@ -69,6 +69,8 @@ function isFixedInit(init: Node | null | undefined): boolean {
 interface ScriptFacts {
   fixed: Set<string>;
   props: Set<string>;
+  /** Every top-level variable declared in the file (fixed or not). */
+  declared: Set<string>;
 }
 
 function propNames(call: Node, ast: Node): string[] {
@@ -92,14 +94,19 @@ function propNames(call: Node, ast: Node): string[] {
 }
 
 const scriptFacts = memoize((file: ParsedFile): ScriptFacts => {
-  const facts: ScriptFacts = { fixed: new Set(), props: new Set(['props', '$props']) };
+  const facts: ScriptFacts = { fixed: new Set(), props: new Set(['props', '$props']), declared: new Set() };
   for (const block of file.scripts) {
     const ast = getScriptAst(block);
     if (!ast) continue;
     walkAst(ast, (node, ancestors) => {
       const topLevel = !ancestors.some((a) => /Function|ObjectMethod|ClassMethod/.test(a.type));
-      if (topLevel && node.type === 'VariableDeclarator' && node.id.type === 'Identifier' && isFixedInit(node.init)) {
-        facts.fixed.add(node.id.name);
+      if (topLevel && node.type === 'VariableDeclarator') {
+        if (node.id.type === 'Identifier' && isFixedInit(node.init)) facts.fixed.add(node.id.name);
+        if (node.id.type === 'Identifier') facts.declared.add(node.id.name);
+        // const { data: USERS } = await useFetch(…)
+        if (node.id.type === 'ObjectPattern') {
+          for (const p of node.id.properties) if (p.type === 'ObjectProperty' && p.value.type === 'Identifier') facts.declared.add(p.value.name);
+        }
       }
       if (node.type === 'CallExpression' && calleeName(node) === 'defineProps') propNames(node, ast).forEach((n) => facts.props.add(n));
     });
@@ -132,7 +139,8 @@ export const emptyStatePresentRule: Rule = {
         // range(0, 5), Array(3): a count, not data.
         if (FIXED_CALL.test(parts.source)) continue;
         const root = parts.source.split(/[.?[(\s]/)[0];
-        if (facts.fixed.has(root) || CONSTANT_NAME.test(root)) continue;
+        // A SCREAMING_CASE name declared here with a dynamic value (`const USERS = ref([])`) is still data.
+        if (facts.fixed.has(root) || (CONSTANT_NAME.test(root) && !facts.declared.has(root))) continue;
         // A nested loop over the outer item (section.fields) is part of that item, not a data list.
         if (ancestors.some((a) => forParts(a)?.aliases.includes(root))) continue;
         // Lists received as props: the parent that loads the data owns the empty state.

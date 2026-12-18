@@ -866,7 +866,7 @@ Dynamic collections frequently start empty or return zero matches after filterin
 
 #### What it detects
 
-Checks v-for elements iterating over dynamic data sources and flags those without a v-if, v-else-if, v-else, or v-show directive on the element, an ancestor, or a sibling. Exempts literal arrays/ranges/objects in v-for, counts such as range(0, 5) / times(n) / Array(n) with numeric or SCREAMING_CASE arguments, SCREAMING_CASE constants (NAVIGATION_ITEMS, usually imported from a config file), top-level fixed initializers (non-empty arrays, objects, numbers, binary expressions, Array/Array.from/Object.keys|values|entries, fixed computed() expressions, and placeholder/constant ternaries), nested loops over an outer v-for alias, prop-sourced lists (props, $props, defineProps), and decorative repeats (`<USkeleton>`, role="alert", aria-hidden="true", or pointer-events-none); returns not applicable if no dynamic v-for lists exist.
+Checks v-for elements iterating over dynamic data sources and flags those without a v-if, v-else-if, v-else, or v-show directive on the element, an ancestor, or a sibling. Exempts literal arrays/ranges/objects in v-for, counts such as range(0, 5) / times(n) / Array(n) with numeric or SCREAMING_CASE arguments, SCREAMING_CASE constants not declared in the file with a dynamic value (NAVIGATION_ITEMS, usually imported from a config file), top-level fixed initializers (non-empty arrays, objects, numbers, binary expressions, Array/Array.from/Object.keys|values|entries, fixed computed() expressions, and placeholder/constant ternaries), nested loops over an outer v-for alias, prop-sourced lists (props, $props, defineProps), and decorative repeats (`<USkeleton>`, role="alert", aria-hidden="true", or pointer-events-none); returns not applicable if no dynamic v-for lists exist.
 
 #### Flagged
 
@@ -1016,7 +1016,7 @@ Alternative text conveys the meaning of images to screen reader users and serves
 
 #### What it detects
 
-Checks `<img>`, `<NuxtImg>`, `<NuxtPicture>`, and `<UAvatar>` (with a src prop) elements and flags any missing an alt prop or attribute. Exempts v-bind spread props, aria-hidden="true" on the image or an ancestor, role="presentation" or role="none", and `<UAvatar>` without src.
+Checks `<img>`, `<NuxtImg>`, `<NuxtPicture>`, and `<UAvatar>` (with a src prop) elements and flags any missing an alt prop or attribute. Exempts v-bind spread props, aria-hidden="true" on the image or an ancestor (unless a link or button sits between them), role="presentation" or role="none", and `<UAvatar>` without src.
 
 #### Flagged
 
@@ -1198,7 +1198,7 @@ Native buttons and `<UButton>` include keyboard focusability and Enter/Space act
 
 #### What it detects
 
-Flags static HTML tags (div, span, li, td, tr, section, svg, etc.) with a non-empty @click listener unless they have both a tabindex prop and a @keydown, @keyup, or @keypress handler. Exempts aria-hidden="true", v-html, empty @click.stop modifiers, role="option" / role="treeitem" (keyboard handled by the composite widget), backdrops and canvases whose click only dismisses or deselects (@click.self or a fixed inset-0 layer with a close / hide / clear handler, `open = false`, `select(null)`), a click that only dismisses (close / hide / `open = false`) inside an overlay that closes on Escape (`<UPopover>`, `<UModal>`, `<USlideover>`, `<UDrawer>`, `<UTooltip>`, `<UContextMenu>`, `<UDropdownMenu>`), @click.capture listeners around a component or control, and wrappers containing a descendant interactive element (`<a>`, `<button>`, `<input>`, `<select>`, `<textarea>`, `<slot>`, `<UButton>`, `<ULink>`, `<NuxtLink>`, `<RouterLink>`, `<UCheckbox>`, `<USwitch>`, `<URadioGroup>`, Nuxt UI inputs, or tabindex="0") without its own @click, and elements whose @click expression an enabled, focusable control in the same template also runs (an overlay next to a copy `<UButton>`, a table row with a select `<button>`); returns not applicable if no parsed Vue templates exist.
+Flags static HTML tags (div, span, li, td, tr, section, svg, etc.) with a non-empty @click listener unless they have both a tabindex prop and a @keydown, @keyup, or @keypress handler. Exempts aria-hidden="true", v-html, empty @click.stop modifiers, role="option" / role="treeitem" (keyboard handled by the composite widget), backdrops and canvases whose click only dismisses or deselects (@click.self or a fixed inset-0 layer with a close / hide / clear handler, `open = false`, `select(null)`), a click that only dismisses (close / closeMenu() / hide / `isOpen = false`) inside an overlay that closes on Escape (`<UPopover>`, `<UModal>`, `<USlideover>`, `<UDrawer>`, `<UTooltip>`, `<UContextMenu>`, `<UDropdownMenu>`; not when the overlay sets :dismissible), @click.capture listeners around a component or control, and wrappers containing a descendant interactive element (`<a>`, `<button>`, `<input>`, `<select>`, `<textarea>`, `<slot>`, `<UButton>`, `<ULink>`, `<NuxtLink>`, `<RouterLink>`, `<UCheckbox>`, `<USwitch>`, `<URadioGroup>`, Nuxt UI inputs, or tabindex="0") without its own @click, and elements whose @click expression an enabled, focusable control in the same template also runs (an overlay next to a copy `<UButton>`, a table row with a select `<button>`); returns not applicable if no parsed Vue templates exist.
 
 #### Flagged
 

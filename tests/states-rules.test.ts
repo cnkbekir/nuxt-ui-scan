@@ -150,6 +150,9 @@ describe('STATES_003 empty state for lists (suggestion)', () => {
     for (const tpl of ['<li v-for="p in fetchPage(1)" :key="p.id" />', '<li v-for="p in Products" :key="p.id" />']) {
       expect((await runTemplate(emptyStatePresentRule, tpl)).passed, tpl).toBe(false);
     }
+    expect((await runTemplate(emptyStatePresentRule, '<li v-for="i in range(1, 10).filter(isOpen)" :key="i" />')).passed).toBe(false);
+    const local = "const { data: USERS } = await useFetch('/api/users')";
+    expect((await runTemplate(emptyStatePresentRule, '<li v-for="u in USERS" :key="u.id" />', local)).passed).toBe(false);
   });
 
   it('passes when guarded by v-if/v-else and suggests otherwise', async () => {
@@ -236,6 +239,7 @@ describe('STATES_004 async buttons show pending state', () => {
     'async function go() { await storage.copy(src, dst) }',
     'async function go() { await navigateTo("/done"); await api.save() }',
     'async function go() { await upload.finished }',
+    'async function go() { await api.confirmPayment(orderId).result }',
   ])('still flags awaits that only look instant: %s', async (script) => {
     expect((await runTemplate(pendingUiFeedbackRule, '<UButton @click="go">Go</UButton>', script)).passed).toBe(false);
   });

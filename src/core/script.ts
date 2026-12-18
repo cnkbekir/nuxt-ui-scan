@@ -136,9 +136,9 @@ function isInstantAwait(arg: Node | null | undefined): boolean {
     arg.property.type === 'Identifier' &&
     arg.property.name === 'result' &&
     // `await modal.result` or `await modal.open(props).result`
-    /(modal|overlay|slideover|drawer|dialog|instance|confirm)/i.test(
-      (arg.object.type === 'CallExpression' ? calleeName(arg.object) : memberName(arg.object as Node)) ?? ''
-    )
+    (arg.object.type === 'CallExpression'
+      ? /(modal|overlay|slideover|drawer|dialog|confirm)\w*\.open$/i.test(calleeName(arg.object) ?? '')
+      : /(modal|overlay|slideover|drawer|dialog|instance|confirm)/i.test(memberName(arg.object as Node) ?? ''))
   ) return true;
   // `await transition.finished` / `.ready`: a view transition animating, not a request.
   if (

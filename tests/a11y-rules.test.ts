@@ -45,6 +45,10 @@ describe('A11Y_001 icon-only buttons', () => {
 });
 
 describe('A11Y_002 image alt', () => {
+  it('still flags an image that labels a link inside an aria-hidden wrapper', async () => {
+    expect((await runTemplate(imageAltPresentRule, '<div aria-hidden="true"><a href="/"><img src="/logo.png"></a></div>')).passed).toBe(false);
+  });
+
   it('flags img and NuxtImg without alt', async () => {
     const r = await runTemplate(imageAltPresentRule, '<img src="/a.png"><NuxtImg src="/b.png" />');
     expect(r.violations).toHaveLength(2);
@@ -399,10 +403,12 @@ describe('A11Y_007 clickable non-interactive elements', () => {
     expect((await runTemplate(keyboardNavAvailableRule, '<div class="fixed inset-0" @click="if (err !== null) retry()" />')).passed).toBe(false);
     expect((await runTemplate(keyboardNavAvailableRule, '<div @click.self="discloseSecret()"><span>x</span></div>')).passed).toBe(false);
     expect((await runTemplate(keyboardNavAvailableRule, '<UPopover><template #content><span @click="selectPlan(p)">Pro</span></template></UPopover>')).passed).toBe(false);
-    for (const handler of ['() => { close(); openEditProfile = true }', 'clear()', 'closeAndDelete(item)', 'closeAndDelete()']) {
+    for (const handler of ['() => { close(); openEditProfile = true }', 'clear()', 'closeAndDelete(item)', 'closeAndDelete()', 'analyticsEnabled = false']) {
       const tpl = `<UPopover><template #content="{ close }"><div @click="${handler}">Edit</div></template></UPopover>`;
       expect((await runTemplate(keyboardNavAvailableRule, tpl)).passed, handler).toBe(false);
     }
+    const locked = '<UModal :dismissible="false" title="Confirm"><template #body="{ close }"><span @click="close()">Close</span></template></UModal>';
+    expect((await runTemplate(keyboardNavAvailableRule, locked)).passed).toBe(false);
     expect((await runTemplate(keyboardNavAvailableRule, '<div @click.capture="openItem(item)"><UIcon name="i-lucide-file" /><span>{{ item.name }}</span></div>')).passed).toBe(false);
     expect((await runTemplate(keyboardNavAvailableRule, '<div class="fixed inset-0" @click="handleCollapseSidebar" />')).passed).toBe(true);
   });
@@ -446,5 +452,7 @@ describe('A11Y_008 overlay accessible title', () => {
     expect((await runTemplate(overlayAccessibleTitleRule, '<USlideover v-model:open="open" aria-label="Filters" />')).passed).toBe(true);
     const visuallyHidden = '<UModal v-model:open="open"><template #body><VisuallyHidden><DialogTitle>Loading</DialogTitle></VisuallyHidden><USpinner /></template></UModal>';
     expect((await runTemplate(overlayAccessibleTitleRule, visuallyHidden)).passed).toBe(true);
+    const nested = '<UModal v-model:open="a"><template #body><UModal v-model:open="b"><template #body><DialogTitle>Inner</DialogTitle></template></UModal></template></UModal>';
+    expect((await runTemplate(overlayAccessibleTitleRule, nested)).violations).toHaveLength(1);
   });
 });

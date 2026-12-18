@@ -13,7 +13,13 @@ const stripComments = (source: string): string => source.replace(/\/\*[\s\S]*?\*
 function refPassedToCall(form: ElementNode, script: string): boolean {
   const ref = getStaticProp(form, 'ref');
   if (!ref || !/^[A-Za-z_$][\w$]*$/.test(ref)) return false;
-  return new RegExp(`[\\w$]\\s*\\((?:[^()]*,)?\\s*${ref}(?:\\.value)?\\s*[,)]`).test(script);
+  const name = ref.replace(/\$/g, '\\$');
+  // A call, not `if (form.value)` / `while (…)` / a `function save(form)` declaration.
+  const call = new RegExp(`(?<![\\w$.])(?!(?:if|while|for|switch|catch|return|typeof|await)\\b)([A-Za-z_$][\\w$.]*)\\s*\\((?:[^()]*,)?\\s*${name}(?:\\.value)?\\s*[,)]`, 'g');
+  for (const m of script.matchAll(call)) {
+    if (!new RegExp(`\\bfunction\\s+${m[1].replace(/\$/g, '\\$')}\\s*$`).test(script.slice(0, m.index + m[1].length))) return true;
+  }
+  return false;
 }
 
 /** A form that is never submitted (no @submit, no submit button) is a layout container for live settings. */

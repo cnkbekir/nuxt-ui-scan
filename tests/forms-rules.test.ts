@@ -39,6 +39,11 @@ describe('FORMS_001 UForm validation', () => {
     // The helper must exist, and the ref must be passed, not just mentioned.
     expect((await run(uFormSchemaRule, { 'app/pages/a.vue': page('handleError(error, leaveForm)') })).passed).toBe(false);
     expect((await run(uFormSchemaRule, { 'app/utils/handleError.ts': helper, 'app/pages/a.vue': page('leaveForm.value?.reset(); handleError(error)') })).passed).toBe(false);
+    for (const call of ['if (leaveForm.value) { leaveForm.value.clear() }', 'function keep(leaveForm) {}']) {
+      expect((await run(uFormSchemaRule, { 'app/utils/handleError.ts': helper, 'app/pages/a.vue': page(call) })).passed, call).toBe(false);
+    }
+    const dollar = sfc('<UForm ref="$form" :state="s" @submit="go"><UButton type="submit">Go</UButton></UForm>', 'function go() { handleError(e, $form) }');
+    expect((await run(uFormSchemaRule, { 'app/utils/handleError.ts': helper, 'app/pages/a.vue': dollar })).passed).toBe(true);
   });
 
   it('accepts fields that show errors the app validated (Inertia useForm, Laravel 422)', async () => {

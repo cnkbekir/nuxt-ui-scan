@@ -20,7 +20,14 @@ export const imageAltPresentRule: Rule = {
       for (const { el, ancestors } of images) {
         if (hasSpreadProps(el) || hasProp(el, 'alt')) continue;
         // Hidden from assistive technology with its whole subtree (a decorative reflection, a backdrop).
-        if ([el, ...ancestors].some((a) => getStaticProp(a, 'aria-hidden') === 'true')) continue;
+        const chain = [...ancestors, el]; // outermost first
+        let hiddenAt = -1;
+        chain.forEach((a, i) => {
+          if (getStaticProp(a, 'aria-hidden') === 'true') hiddenAt = i;
+        });
+        // …unless the image labels a link or button inside it, which keyboard focus still reaches.
+        const inControl = chain.slice(hiddenAt + 1, -1).some((a) => isTag(a, 'a', 'button', 'UButton', 'ULink', 'NuxtLink', 'RouterLink'));
+        if (hiddenAt >= 0 && !inControl) continue;
         const role = getStaticProp(el, 'role');
         if (role === 'presentation' || role === 'none') continue;
         // UAvatar without src renders initials / icon, which needs no alt.
