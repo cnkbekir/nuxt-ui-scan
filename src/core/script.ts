@@ -139,7 +139,7 @@ function isInstantAwait(arg: Node | null | undefined): boolean {
   ) return true;
   if (arg.type !== 'CallExpression') return false;
   const name = calleeName(arg) ?? '';
-  return /(^|\.)nextTick$|(^|\.)clipboard\.(writeText|write|copy)$|^copy(To)?(Clipboard|Text|Link|Url)?$/.test(name);
+  return /(^|\.)nextTick$|(^|\.)clipboard\.(writeText|write|copy)$|^copy(ToClipboard|Text)?$/.test(name);
 }
 
 /**
@@ -208,18 +208,16 @@ export function scriptSource(file: ParsedFile): string {
 }
 
 /**
- * Imports that only run on a server: Node built-ins, Nitro/h3, ORMs and database drivers, server SDKs, the
- * better-auth server (not `better-auth/vue` or `better-auth/client`), anything under a `server/` directory, and
- * `@nuxt/kit` (a Nuxt module runs in Node at build time).
+ * Imports that only run on a server: Node built-ins, ORMs and database drivers, server SDKs, the better-auth server
+ * (not `better-auth/vue` or `better-auth/client`), and `@nuxt/kit` (a Nuxt module runs in Node at build time).
+ * Imports from a `server/` folder or h3 are left out: universal code may share constants or types with the server.
  */
 const SERVER_ONLY_IMPORT = [
   /^node:/,
-  /^(h3|nitropack|nitro|drizzle-orm|@prisma\/client|pg|mysql2|mongoose|firebase-admin|nodemailer|ioredis|stripe)(\/|$)/,
+  /^(drizzle-orm|@prisma\/client|pg|mysql2|mongoose|firebase-admin|nodemailer|ioredis|stripe)(\/|$)/,
   /^better-auth(\/(adapters|api|plugins|node)(\/|$)|$)/,
-  /^@better-auth\/[\w-]+(\/(?!client)[\w/-]*)?$/,
+  /^@better-auth\/(?!client\b)[\w-]+(\/(?!client\b)[\w/-]*)?$/,
   /^@aws-sdk\//,
-  /(^|\/)server\//,
-  /^#server(\/|$)/,
   // Build-time Node code: Nuxt modules.
   /^(@nuxt\/kit|nuxt\/kit)$/,
 ];

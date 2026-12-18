@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import type { ElementNode } from '../../core/template.js';
-import { classText, findElements, getStaticProp, templateFiles } from '../../core/template.js';
+import { classText, findElements, getStaticProp, normalizeTag, templateFiles } from '../../core/template.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
 const ID = 'A11Y_006';
@@ -193,7 +193,7 @@ const LIBRARY_FOCUS_SLOTS: Record<string, string[]> = {
 /** Class text of an element without the `:ui` slots that never carry its focus indicator. */
 function focusRelevantClassText(el: ElementNode): string {
   let cls = classText(el).replace(DECORATIVE_UI_SLOT, '');
-  const slots = LIBRARY_FOCUS_SLOTS[el.tag];
+  const slots = LIBRARY_FOCUS_SLOTS[normalizeTag(el.tag)];
   if (slots) cls = cls.replace(new RegExp(`\\b(${slots.join('|')})\\s*:\\s*(['"\`])[^'"\`]*\\2`, 'g'), '');
   return cls;
 }

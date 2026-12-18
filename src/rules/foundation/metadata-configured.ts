@@ -51,12 +51,13 @@ export const metadataConfiguredRule: Rule = {
     if (
       nuxtConfig &&
       /['"](@nuxtjs\/seo|@nuxtseo\/module|nuxt-seo-utils)['"]/.test(nuxtConfig.content) &&
-      /\bsite\s*:\s*\{[\s\S]*?\bname\s*:/.test(nuxtConfig.content)
+      /\bsite\s*:\s*\{[^{}]*\bname\s*:/.test(nuxtConfig.content)
     ) return pass(ID);
 
     // index.html, other Vite page entries, or a Blade / ERB layout (Laravel or Rails + Inertia).
     const shells = ctx.files.filter((f) => f.kind === 'html' || isServerShell(f.relativePath));
-    if (shells.some((f) => /<title\b[^>]*>\s*[^<\s][^<]*<\/title>/i.test(f.content))) return pass(ID, 'medium');
+    // A literal title, or an ERB / Blade expression (`<title><%= content_for(:title) || "App" %></title>`).
+    if (shells.some((f) => /<title\b[^>]*>\s*(?:[^<\s]|<%|\{\{)[\s\S]*?<\/title>/i.test(f.content))) return pass(ID, 'medium');
 
     if (isInertiaApp(ctx)) {
       if (ctx.vueFiles.some(inertiaHeadWithTitle) || ctx.tsFiles.some(inertiaAppTitle)) return pass(ID);

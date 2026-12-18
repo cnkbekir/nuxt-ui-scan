@@ -3,7 +3,7 @@ import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import type { ElementNode } from '../../core/template.js';
 import { findElements, getProp, getStaticProp, hasEvent, hasSpreadProps, isTag, templateFiles } from '../../core/template.js';
 import { scriptSource } from '../../core/script.js';
-import { elementViolation, notApplicable, result } from '../helpers.js';
+import { elementViolation, isNonProductionFile, notApplicable, result } from '../helpers.js';
 
 const ID = 'FORMS_005';
 
@@ -41,7 +41,7 @@ export const submitButtonPresentRule: Rule = {
       files.flatMap((f) => findElements(f.templateAst, (e) => idKey(e, 'form') !== undefined).map(({ el }) => idKey(el, 'form')!))
     );
     // A form with a template ref can be submitted by its parent or a composable (`formRef.value?.submit()`).
-    const submitCalledSomewhere = [...ctx.vueFiles, ...ctx.tsFiles].some((f) => /\.submit\s*\(/.test(`${f.template ?? ''}\n${scriptSource(f)}`));
+    const submitCalledSomewhere = [...ctx.vueFiles, ...ctx.tsFiles].filter((f) => !isNonProductionFile(f.relativePath)).some((f) => /\.submit\s*\(/.test(`${f.template ?? ''}\n${scriptSource(f)}`));
 
     for (const file of files) {
       const fileSource = `${file.template ?? ''}\n${scriptSource(file)}`;

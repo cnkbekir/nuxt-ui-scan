@@ -103,6 +103,7 @@ describe('FOUNDATION_004 favicon present', () => {
     const erb = '<html><head><title><%= content_for(:title) || "MDArena" %></title><link rel="icon" href="/icon.svg" type="image/svg+xml"></head></html>';
     const files = { 'app/views/layouts/application.html.erb': erb, 'app/frontend/App.vue': sfc('<div />') };
     expect((await run(faviconPresentRule, files, 'vue-spa')).passed).toBe(true);
+    expect((await run(metadataConfiguredRule, files, 'vue-spa')).passed).toBe(true);
   });
 });
 
@@ -170,6 +171,8 @@ describe('FOUNDATION_006 metadata configured', () => {
     expect((await run(metadataConfiguredRule, { 'nuxt.config.ts': seo, 'app.vue': sfc('<div />') })).passed).toBe(true);
     const plain = "export default defineNuxtConfig({ modules: ['@nuxt/ui'], site: { name: 'Quizzler' } })";
     expect((await run(metadataConfiguredRule, { 'nuxt.config.ts': plain, 'app.vue': sfc('<div />') })).passed).toBe(false);
+    const empty = "export default defineNuxtConfig({ modules: ['@nuxtjs/seo'], site: {}, runtimeConfig: { public: { name: 'internal' } } })";
+    expect((await run(metadataConfiguredRule, { 'nuxt.config.ts': empty, 'app.vue': sfc('<div />') })).passed).toBe(false);
   });
 
   it('fails when no metadata is configured', async () => {

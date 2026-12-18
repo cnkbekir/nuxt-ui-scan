@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import type { ElementNode } from '../../core/template.js';
-import { classText, directiveExp, findElements, getDirective, getEvent, getStaticProp, hasEvent, hasProp, isTag, templateFiles } from '../../core/template.js';
+import { classText, directiveExp, findElements, getDirective, getEvent, getStaticProp, hasEvent, hasProp, isTag, normalizeTag, templateFiles } from '../../core/template.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
 const ID = 'A11Y_007';
@@ -68,7 +68,8 @@ const COMPOSITE_CHILD_ROLES = new Set(['option', 'treeitem']);
  *   them, so the action is the inner control's.
  */
 /** A handler that dismisses or deselects: `closeModal`, `isOpen = false`, `setSelectedZone(null)`. */
-const DISMISS_ACTION = /(close|hide|dismiss|cancel|deselect|unselect|clear|collapse)|=\s*(false|null|undefined)\b|\(\s*(null|undefined|false)\s*\)/i;
+const DISMISS_ACTION =
+  /(?:^|[^A-Za-z])(close|hide|dismiss|deselect|unselect|clear|collapse)|[a-z](Close|Hide|Dismiss|Deselect|Unselect|Clear|Collapse)(?![a-z])|(?<![=!<>])=\s*(false|null|undefined)\b(?!\s*[=&|?])|\bset\w*\(\s*(null|undefined|false)\s*\)/;
 
 function isMouseOnlyConvenience(el: ElementNode, click: Parameters<typeof modifiers>[0] & { exp?: unknown }): boolean {
   const mods = modifiers(click);
@@ -77,7 +78,14 @@ function isMouseOnlyConvenience(el: ElementNode, click: Parameters<typeof modifi
   const cls = classText(el).split(/[\s'"`]+/);
   if (cls.includes('fixed') && cls.includes('inset-0') && dismisses) return true;
   if (mods.includes('capture')) {
-    return findElements(el, (c) => c !== el && (isTag(c, ...INTERACTIVE_TAGS) || /[A-Z-]/.test(c.tag))).length > 0;
+    // A control, or a project component (which may render one); Nuxt UI display components (UIcon, UBadge) do not count.
+    return (
+      findElements(el, (c) => {
+        if (c === el) return false;
+        const tag = normalizeTag(c.tag).replace(/^Lazy(?=[A-Z])/, '');
+        return INTERACTIVE_TAGS.includes(tag) || (/^[A-Z]/.test(tag) && !/^U[A-Z]/.test(tag));
+      }).length > 0
+    );
   }
   return false;
 }

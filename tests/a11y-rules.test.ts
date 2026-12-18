@@ -198,6 +198,7 @@ describe('A11Y_006 Nuxt UI :ui slots', () => {
     `<UModal v-model:open="open" :ui="{ content: 'sm:max-w-4xl border-0 ring-0 focus:outline-none' }" />`,
     `<USlideover :ui="{ content: 'outline-none max-w-md' }" />`,
     `<UCommandPalette :ui="{ viewport: 'outline-none', input: 'h-12' }" />`,
+    `<u-modal :ui="{ content: 'focus:outline-none' }" />`,
   ])('passes slots Nuxt UI already styles with focus:outline-none: %s', async (tpl) => {
     expect((await runTemplate(focusVisiblePresentRule, tpl)).passed).toBe(true);
   });
@@ -382,6 +383,10 @@ describe('A11Y_007 clickable non-interactive elements', () => {
     expect((await runTemplate(keyboardNavAvailableRule, '<div @click.capture="open"><span>Row</span></div>')).passed).toBe(false);
     expect((await runTemplate(keyboardNavAvailableRule, '<div role="navigation" @click.self="beginPathEdit"><span>/</span></div>')).passed).toBe(false);
     expect((await runTemplate(keyboardNavAvailableRule, '<div class="fixed inset-0" @click="openPalette" />')).passed).toBe(false);
+    expect((await runTemplate(keyboardNavAvailableRule, '<div class="fixed inset-0" @click="if (err !== null) retry()" />')).passed).toBe(false);
+    expect((await runTemplate(keyboardNavAvailableRule, '<div @click.self="discloseSecret()"><span>x</span></div>')).passed).toBe(false);
+    expect((await runTemplate(keyboardNavAvailableRule, '<div @click.capture="openItem(item)"><UIcon name="i-lucide-file" /><span>{{ item.name }}</span></div>')).passed).toBe(false);
+    expect((await runTemplate(keyboardNavAvailableRule, '<div class="fixed inset-0" @click="handleCollapseSidebar" />')).passed).toBe(true);
   });
 
   it('flags a clickable card whose inner button has its own click', async () => {

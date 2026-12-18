@@ -142,10 +142,12 @@ describe('PRODUCTION_002 no hardcoded API URLs', () => {
       'layers/auth/lib/auth.ts':
         'import { betterAuth } from "better-auth"\nimport { useDrizzle } from "#layers/db/server/utils/drizzle"\nexport const me = () => $fetch("https://api.linkedin.com/v2/userinfo")',
       'app/lib/auth-client.ts': 'import { createAuthClient } from "better-auth/vue"\nexport const me = () => $fetch("https://api.example.com/me")',
+      'app/lib/auth-client2.ts': 'import { createAuthClient } from "@better-auth/client"\nexport const me = () => $fetch("https://api.example.com/me")',
+      'app/composables/useOrder.ts': 'import { STATUS } from "~/server/constants"\nexport const load = () => $fetch("https://api.example.com/orders")',
       'app/utils/types.ts': 'import type { H3Event } from "h3"\nexport const load = () => $fetch("https://api.example.com/items")',
       'app/lib/local.ts': 'import { readFile } from "node:fs/promises"\nexport const get = () => $fetch("http://localhost:3001/x")',
     });
-    expect(r.violations.map((v) => v.filePath.replace('/project/', '')).sort()).toEqual(['app/lib/auth-client.ts', 'app/lib/local.ts', 'app/utils/types.ts']);
+    expect(r.violations.map((v) => v.filePath.replace('/project/', '')).sort()).toEqual(['app/composables/useOrder.ts', 'app/lib/auth-client.ts', 'app/lib/auth-client2.ts', 'app/lib/local.ts', 'app/utils/types.ts']);
   });
 
   it('ignores generated clients and the Nuxt UI template mock API', async () => {
