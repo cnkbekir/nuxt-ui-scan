@@ -139,7 +139,7 @@ function isInstantAwait(arg: Node | null | undefined): boolean {
   ) return true;
   if (arg.type !== 'CallExpression') return false;
   const name = calleeName(arg) ?? '';
-  return /(^|\.)nextTick$|(^|\.)clipboard\.(writeText|write|copy)$|^copy$/.test(name);
+  return /(^|\.)nextTick$|(^|\.)clipboard\.(writeText|write|copy)$|^copy(To)?(Clipboard|Text|Link|Url)?$/.test(name);
 }
 
 /**

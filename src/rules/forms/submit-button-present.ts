@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import type { ElementNode } from '../../core/template.js';
-import { findElements, getStaticProp, hasEvent, hasSpreadProps, isTag, templateFiles } from '../../core/template.js';
+import { findElements, getProp, getStaticProp, hasEvent, hasSpreadProps, isTag, templateFiles } from '../../core/template.js';
 import { scriptSource } from '../../core/script.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
@@ -15,6 +15,13 @@ function isSubmitControl(el: ElementNode): boolean {
   }
   if (el.tag === 'input') return getStaticProp(el, 'type') === 'submit';
   return false;
+}
+
+/** `form="checkout"` and `:form="formId"` match `id="checkout"` and `:id="formId"` (bound ids by expression). */
+function idKey(el: ElementNode, name: string): string | undefined {
+  const p = getProp(el, name);
+  if (!p || p.value === undefined) return undefined;
+  return p.kind === 'static' ? `static:${p.value}` : `bound:${p.value.replace(/\s+/g, '')}`;
 }
 
 export const submitButtonPresentRule: Rule = {
@@ -31,10 +38,10 @@ export const submitButtonPresentRule: Rule = {
 
     const files = templateFiles(ctx.vueFiles);
     const externalFormIds = new Set(
-      files.flatMap((f) =>
-        findElements(f.templateAst, (e) => getStaticProp(e, 'form') !== undefined).map(({ el }) => getStaticProp(el, 'form')!)
-      )
+      files.flatMap((f) => findElements(f.templateAst, (e) => idKey(e, 'form') !== undefined).map(({ el }) => idKey(el, 'form')!))
     );
+    // A form with a template ref can be submitted by its parent or a composable (`formRef.value?.submit()`).
+    const submitCalledSomewhere = [...ctx.vueFiles, ...ctx.tsFiles].some((f) => /\.submit\s*\(/.test(`${f.template ?? ''}\n${scriptSource(f)}`));
 
     for (const file of files) {
       const fileSource = `${file.template ?? ''}\n${scriptSource(file)}`;
@@ -44,11 +51,12 @@ export const submitButtonPresentRule: Rule = {
         forms++;
         if (hasSpreadProps(form)) continue;
         const hasSubmitHandler = hasEvent(form, 'submit');
-        const id = getStaticProp(form, 'id');
+        const id = idKey(form, 'id');
         const hasSubmitControl =
           findElements(form, (e) => isSubmitControl(e)).length > 0 || (id !== undefined && externalFormIds.has(id));
+        const submittedByRef = getProp(form, 'ref') !== undefined && submitCalledSomewhere;
 
-        if (hasSubmitHandler && !hasSubmitControl && !programmaticSubmit) {
+        if (hasSubmitHandler && !hasSubmitControl && !programmaticSubmit && !submittedByRef) {
           violations.push(
             elementViolation(
               file,

@@ -369,6 +369,21 @@ describe('A11Y_007 clickable non-interactive elements', () => {
     expect((await runTemplate(keyboardNavAvailableRule, tpl)).passed).toBe(true);
   });
 
+  it.each([
+    '<div class="task-bg" @click.self="closeModal"><NuxtPage /></div>',
+    '<div class="fixed inset-0 z-40 bg-black/50 md:hidden" @click="sidebarOpen = false" />',
+    '<li @click.capture="track(index)"><ProductCard :product="p" /></li>',
+    '<div role="option" :aria-selected="active" @click="pick(node)">{{ node.label }}</div>',
+  ])('passes mouse-only conveniences with a keyboard path elsewhere: %s', async (tpl) => {
+    expect((await runTemplate(keyboardNavAvailableRule, tpl)).passed).toBe(true);
+  });
+
+  it('still flags @click.capture on plain text, and .self / backdrop clicks that do more than dismiss', async () => {
+    expect((await runTemplate(keyboardNavAvailableRule, '<div @click.capture="open"><span>Row</span></div>')).passed).toBe(false);
+    expect((await runTemplate(keyboardNavAvailableRule, '<div role="navigation" @click.self="beginPathEdit"><span>/</span></div>')).passed).toBe(false);
+    expect((await runTemplate(keyboardNavAvailableRule, '<div class="fixed inset-0" @click="openPalette" />')).passed).toBe(false);
+  });
+
   it('flags a clickable card whose inner button has its own click', async () => {
     const tpl = '<div @click="openCard"><span>Card</span><UButton label="Delete" @click.stop="remove" /></div>';
     expect((await runTemplate(keyboardNavAvailableRule, tpl)).passed).toBe(false);

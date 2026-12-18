@@ -14,10 +14,12 @@ function callsAsync(handler: string | undefined, asyncNames: Set<string>): boole
   return ids.some((id) => asyncNames.has(id));
 }
 
-const PENDING_FLAG = /(loading|pending|busy|submitting|saving|processing|uploading)/i;
+const PENDING_FLAG = /(loading|pending|busy|submitting|saving|processing|uploading|sending|deleting|removing|fetching|refreshing|generating|exporting|importing)/i;
 
 function showsPending(el: ElementNode, inspectContent = false): boolean {
   if (getProp(el, 'loading') || getProp(el, 'loading-auto') || getProp(el, 'disabled')?.kind === 'bound') return true;
+  // :aria-busy announces the pending state (and usually pairs with a spinner icon or :aria-disabled).
+  if (getProp(el, 'aria-busy')?.kind === 'bound') return true;
   // A bound prop driven by a pending flag (e.g. :icon="busy ? 'i-lucide-loader' : 'i-lucide-heart'").
   if (el.props.some((p: any) => p.type === 7 && p.name === 'bind' && PENDING_FLAG.test(p.exp?.content ?? ''))) return true;
   if (!inspectContent) return false;

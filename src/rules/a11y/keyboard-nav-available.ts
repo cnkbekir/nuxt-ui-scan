@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import type { ElementNode } from '../../core/template.js';
-import { directiveExp, findElements, getDirective, getEvent, getStaticProp, hasEvent, hasProp, isTag, templateFiles } from '../../core/template.js';
+import { classText, directiveExp, findElements, getDirective, getEvent, getStaticProp, hasEvent, hasProp, isTag, templateFiles } from '../../core/template.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
 const ID = 'A11Y_007';
@@ -53,6 +53,35 @@ function containsInteractive(el: ElementNode): boolean {
   );
 }
 
+function modifiers(dir: { modifiers?: Array<string | { content: string }> }): string[] {
+  return (dir.modifiers ?? []).map((m) => (typeof m === 'string' ? m : m.content));
+}
+
+/** Options and tree items of a composite widget get keyboard support from their container (aria-activedescendant). */
+const COMPOSITE_CHILD_ROLES = new Set(['option', 'treeitem']);
+
+/**
+ * Mouse-only conveniences that keyboard users get another way:
+ * - `@click.self` or a `fixed inset-0` layer whose handler dismisses or deselects: a backdrop that closes the overlay
+ *   it sits behind, or a canvas that clears the selection (Escape or a close button does the same from the keyboard).
+ * - `@click.capture` around a component or control: it observes clicks on the content (analytics) and runs before
+ *   them, so the action is the inner control's.
+ */
+/** A handler that dismisses or deselects: `closeModal`, `isOpen = false`, `setSelectedZone(null)`. */
+const DISMISS_ACTION = /(close|hide|dismiss|cancel|deselect|unselect|clear|collapse)|=\s*(false|null|undefined)\b|\(\s*(null|undefined|false)\s*\)/i;
+
+function isMouseOnlyConvenience(el: ElementNode, click: Parameters<typeof modifiers>[0] & { exp?: unknown }): boolean {
+  const mods = modifiers(click);
+  const dismisses = DISMISS_ACTION.test(directiveExp(click as any) ?? '');
+  if (mods.includes('self') && dismisses) return true;
+  const cls = classText(el).split(/[\s'"`]+/);
+  if (cls.includes('fixed') && cls.includes('inset-0') && dismisses) return true;
+  if (mods.includes('capture')) {
+    return findElements(el, (c) => c !== el && (isTag(c, ...INTERACTIVE_TAGS) || /[A-Z-]/.test(c.tag))).length > 0;
+  }
+  return false;
+}
+
 export const keyboardNavAvailableRule: Rule = {
   id: ID,
   name: 'Clickable Elements Are Keyboard Accessible',
@@ -74,6 +103,8 @@ export const keyboardNavAvailableRule: Rule = {
         if (!click || !directiveExp(click)) return false; // `@click.stop` only stops propagation
         if (getStaticProp(el, 'aria-hidden') === 'true') return false;
         if (getDirective(el, 'html')) return false; // click delegation for injected HTML links
+        if (COMPOSITE_CHILD_ROLES.has(getStaticProp(el, 'role') ?? '')) return false;
+        if (isMouseOnlyConvenience(el, click as any)) return false;
         if (containsInteractive(el)) return false;
         if (reachable.has(normalize(directiveExp(click)!))) return false;
         const focusable = hasProp(el, 'tabindex');

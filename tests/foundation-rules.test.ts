@@ -98,6 +98,12 @@ describe('FOUNDATION_004 favicon present', () => {
   it('fails when no favicon exists', async () => {
     expect((await run(faviconPresentRule, { 'app.vue': sfc('<div />') })).passed).toBe(false);
   });
+
+  it('reads the favicon and title from a Rails + Inertia ERB layout', async () => {
+    const erb = '<html><head><title><%= content_for(:title) || "MDArena" %></title><link rel="icon" href="/icon.svg" type="image/svg+xml"></head></html>';
+    const files = { 'app/views/layouts/application.html.erb': erb, 'app/frontend/App.vue': sfc('<div />') };
+    expect((await run(faviconPresentRule, files, 'vue-spa')).passed).toBe(true);
+  });
 });
 
 describe('browser extensions and render functions', () => {
@@ -132,6 +138,11 @@ describe('FOUNDATION_005 404 page', () => {
     expect((await run(notFoundPageRule, { 'src/router/index.ts': 'const routes = []' }, 'vue-spa')).passed).toBe(false);
   });
 
+  it('does not apply to a Tauri or Electron desktop app', async () => {
+    const tauri = JSON.stringify({ dependencies: { nuxt: '^4.0.0', '@nuxt/ui': '^4.0.0', '@tauri-apps/api': '^2.0.0' } });
+    expect((await run(notFoundPageRule, { 'package.json': tauri, 'app/app.vue': sfc('<UApp />') }, 'nuxt')).notApplicable).toBe(true);
+  });
+
   it('does not apply to an SPA without a client router (widget, extension popup)', async () => {
     // vue-router is installed as @nuxt/ui's peer, but the popup never creates a router.
     const popup = JSON.stringify({ dependencies: { vue: '^3.5.0', '@nuxt/ui': '^4.0.0', 'vue-router': '^4.5.0', wxt: '^0.20.0' } });
@@ -152,6 +163,13 @@ describe('FOUNDATION_006 metadata configured', () => {
     { 'index.html': '<html><head><title>My App</title></head></html>' },
   ])('passes when metadata is present', async (files) => {
     expect((await run(metadataConfiguredRule, files)).passed).toBe(true);
+  });
+
+  it('accepts site.name with a Nuxt SEO module, but not site.name alone', async () => {
+    const seo = "export default defineNuxtConfig({ modules: ['@nuxt/ui', '@nuxtseo/module'], site: { url: 'https://q.example', name: 'Quizzler' } })";
+    expect((await run(metadataConfiguredRule, { 'nuxt.config.ts': seo, 'app.vue': sfc('<div />') })).passed).toBe(true);
+    const plain = "export default defineNuxtConfig({ modules: ['@nuxt/ui'], site: { name: 'Quizzler' } })";
+    expect((await run(metadataConfiguredRule, { 'nuxt.config.ts': plain, 'app.vue': sfc('<div />') })).passed).toBe(false);
   });
 
   it('fails when no metadata is configured', async () => {

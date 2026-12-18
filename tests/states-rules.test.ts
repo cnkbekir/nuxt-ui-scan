@@ -186,6 +186,15 @@ describe('STATES_004 async buttons show pending state', () => {
     expect((await runTemplate(pendingUiFeedbackRule, form, 'async function saveOrder() { await api() }')).passed).toBe(false);
   });
 
+  it('accepts :aria-busy and a sending flag, and treats a copyToClipboard helper as instant', async () => {
+    const busy = `<UButton :aria-busy="sending" :aria-disabled="locked" @click="resend">Resend</UButton>`;
+    expect((await runTemplate(pendingUiFeedbackRule, busy, 'async function resend() { await api() }')).passed).toBe(true);
+    const icon = `<UButton :ui="{ leadingIcon: sending ? 'animate-spin' : '' }" @click="resend">Resend</UButton>`;
+    expect((await runTemplate(pendingUiFeedbackRule, icon, 'async function resend() { await api() }')).passed).toBe(true);
+    const copy = 'async function handleCopy() { const ok = await copyToClipboard(key.value); if (ok) copied.value = true }';
+    expect((await runTemplate(pendingUiFeedbackRule, '<UButton @click="handleCopy">Copy</UButton>', copy)).notApplicable).toBe(true);
+  });
+
   it('ignores async handlers that never await (they resolve in the same tick)', async () => {
     const r = await runTemplate(
       pendingUiFeedbackRule,

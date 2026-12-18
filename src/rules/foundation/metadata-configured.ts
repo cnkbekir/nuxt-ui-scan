@@ -3,7 +3,7 @@ import type { Rule, RuleResult } from '../../types/rule.js';
 import type { ParsedFile } from '../../types/context.js';
 import { calleeName, getScriptAst, walkAst } from '../../core/script.js';
 import { findElements, hasProp } from '../../core/template.js';
-import { isInertiaApp, pass, projectViolation, result, rootComponentPath } from '../helpers.js';
+import { isInertiaApp, isServerShell, pass, projectViolation, result, rootComponentPath } from '../helpers.js';
 
 const ID = 'FOUNDATION_006';
 
@@ -47,9 +47,15 @@ export const metadataConfiguredRule: Rule = {
 
     const nuxtConfig = ctx.tsFiles.find((f) => /^nuxt\.config\./.test(f.relativePath));
     if (nuxtConfig && /head\s*:\s*\{[\s\S]*?title\s*:/.test(nuxtConfig.content)) return pass(ID);
+    // Nuxt SEO (nuxt-seo-utils) builds the default title and description from `site: { name, description }`.
+    if (
+      nuxtConfig &&
+      /['"](@nuxtjs\/seo|@nuxtseo\/module|nuxt-seo-utils)['"]/.test(nuxtConfig.content) &&
+      /\bsite\s*:\s*\{[\s\S]*?\bname\s*:/.test(nuxtConfig.content)
+    ) return pass(ID);
 
-    // index.html, other Vite page entries, or a Blade layout (Laravel + Inertia).
-    const shells = ctx.files.filter((f) => f.kind === 'html' || f.relativePath.endsWith('.blade.php'));
+    // index.html, other Vite page entries, or a Blade / ERB layout (Laravel or Rails + Inertia).
+    const shells = ctx.files.filter((f) => f.kind === 'html' || isServerShell(f.relativePath));
     if (shells.some((f) => /<title\b[^>]*>\s*[^<\s][^<]*<\/title>/i.test(f.content))) return pass(ID, 'medium');
 
     if (isInertiaApp(ctx)) {
