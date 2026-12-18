@@ -29,6 +29,13 @@ describe('FORMS_001 UForm validation', () => {
     expect(r.passed).toBe(true);
   });
 
+  it('accepts fields that show errors the app validated (Inertia useForm, Laravel 422)', async () => {
+    const tpl = `<UForm :state="form" @submit="form.post('/chapters')"><UFormField label="Title" :error="form.errors.title"><UInput v-model="form.title" /></UFormField></UForm>`;
+    expect((await runTemplate(uFormSchemaRule, tpl, "const form = useForm({ title: '' })")).passed).toBe(true);
+    const staticError = `<UForm :state="s" @submit="go"><UFormField label="Title" error="Required"><UInput v-model="s.t" /></UFormField></UForm>`;
+    expect((await runTemplate(uFormSchemaRule, staticError)).passed).toBe(false);
+  });
+
   it('skips forms that are never submitted (live settings containers)', async () => {
     const r = await runTemplate(uFormSchemaRule, `<UForm :state="settings">${FIELD}<button @click="reset">Reset</button></UForm>`);
     expect(r.passed).toBe(true);
@@ -60,6 +67,19 @@ describe('FORMS_002 validation errors displayed', () => {
   ])('passes: %s', async (tpl) => {
     const r = await runTemplate(formErrorHandlingRule, tpl);
     expect(r.passed).toBe(true);
+  });
+
+  it('finds named fields in child components (file name or Nuxt path name)', async () => {
+    const field = sfc('<UFormGroup label="Title" name="title"><UInput v-model="state.title" /></UFormGroup>');
+    const files = {
+      'app/components/Templates/TemplatesFormText.vue': field,
+      'app/components/connect/CompanyInfoTab.vue': field,
+      'app/components/Templates/CreateForm.vue': sfc('<UForm :schema="s" :state="st"><TemplatesFormText v-model="st" /></UForm>'),
+      'app/components/connect/Step.vue': sfc('<UForm :schema="s" :state="st"><LazyConnectCompanyInfoTab /></UForm>'),
+    };
+    expect((await run(formErrorHandlingRule, files)).passed).toBe(true);
+    const unnamed = { ...files, 'app/components/connect/CompanyInfoTab.vue': sfc('<UFormField label="Name"><UInput /></UFormField>') };
+    expect((await run(formErrorHandlingRule, unnamed)).violations).toHaveLength(1);
   });
 });
 

@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import type { ElementNode } from '../../core/template.js';
-import { findElements, getStaticProp, hasEvent, hasProp, hasSpreadProps, isTag, templateFiles } from '../../core/template.js';
+import { findElements, getProp, getStaticProp, hasEvent, hasProp, hasSpreadProps, isTag, templateFiles } from '../../core/template.js';
 import { scriptSource } from '../../core/script.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
@@ -17,6 +17,14 @@ function isSubmittable(form: ElementNode): boolean {
       (e.tag === 'input' && getStaticProp(e, 'type') === 'submit')
     ).length > 0
   );
+}
+
+/**
+ * Fields that show errors the app validated itself: `<UFormField :error="form.errors.email">` (Inertia useForm and
+ * Laravel 422 responses, VeeValidate, a custom validator).
+ */
+function showsFieldErrors(form: ElementNode): boolean {
+  return findElements(form, (e) => isTag(e, 'UFormField', 'UFormGroup') && getProp(e, 'error')?.kind === 'bound').length > 0;
 }
 
 export const uFormSchemaRule: Rule = {
@@ -36,7 +44,7 @@ export const uFormSchemaRule: Rule = {
       for (const { el } of findElements(file.templateAst, (e) => isTag(e, 'UForm'))) {
         forms++;
         if (hasSpreadProps(el) || hasProp(el, 'schema', 'validate')) continue;
-        if (serverValidated || !isSubmittable(el)) continue;
+        if (serverValidated || !isSubmittable(el) || showsFieldErrors(el)) continue;
         violations.push(
           elementViolation(file, el, 'Add :schema="schema" (Zod/Valibot/Yup/Joi or any Standard Schema) or a :validate function to <UForm>.')
         );
