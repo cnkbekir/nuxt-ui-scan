@@ -1,6 +1,6 @@
 import type { Node } from '@babel/types';
 import type { ElementNode } from '../core/template.js';
-import { elementLine, startTagSource } from '../core/template.js';
+import { elementLine, normalizeTag, startTagSource } from '../core/template.js';
 import { nodeSource } from '../core/script.js';
 import type { ParsedFile, ScriptBlock } from '../types/context.js';
 import type { Confidence, RuleResult, RuleViolation } from '../types/rule.js';
@@ -90,4 +90,21 @@ export function isNonProductionFile(relativePath: string): boolean {
     /-e2e\.[cm]?[jt]s$/.test(relativePath) ||
     /(^|\/)[^/]+\.config\.[a-z]+$/.test(relativePath)
   );
+}
+
+/**
+ * Names a component file can be used under: its file name (`TemplatesFormText`) and, for Nuxt auto-imports, the
+ * path below components/ joined with duplicate segments dropped (`components/templates/FormText.vue` → `TemplatesFormText`).
+ */
+export function componentNames(file: ParsedFile): string[] {
+  const base = file.relativePath.replace(/\.vue$/, '').split('/');
+  const names = [normalizeTag(base[base.length - 1])];
+  for (const i of new Set([base.indexOf('components'), base.lastIndexOf('components')])) {
+    if (i < 0) continue;
+    const parts = base.slice(i + 1).map((p) => normalizeTag(p.charAt(0).toUpperCase() + p.slice(1)));
+    let joined = '';
+    for (const part of parts) joined = joined && part.startsWith(joined) ? part : joined + part;
+    names.push(joined);
+  }
+  return names;
 }

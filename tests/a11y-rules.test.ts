@@ -7,7 +7,7 @@ import { skipLinkPresentRule } from '../src/rules/a11y/skip-link-present.js';
 import { focusVisiblePresentRule } from '../src/rules/a11y/focus-visible-present.js';
 import { keyboardNavAvailableRule } from '../src/rules/a11y/keyboard-nav-available.js';
 import { overlayAccessibleTitleRule } from '../src/rules/a11y/overlay-accessible-title.js';
-import { run, runTemplate } from './helpers.js';
+import { run, runTemplate, sfc } from './helpers.js';
 
 describe('A11Y_001 icon-only buttons', () => {
   it('flags icon-only UButton without a name', async () => {
@@ -152,6 +152,17 @@ describe('A11Y_004 heading hierarchy', () => {
   it('passes sequential headings and is n/a without headings', async () => {
     expect((await runTemplate(headingHierarchyRule, '<h1>A</h1><h2>B</h2><h3>C</h3><h2>D</h2>')).passed).toBe(true);
     expect((await runTemplate(headingHierarchyRule, '<div />')).notApplicable).toBe(true);
+  });
+
+  it('counts the heading a project component renders between two headings, without reporting it', async () => {
+    const band = sfc('<section><h2 class="text-2xl">{{ heading }}</h2><slot /></section>');
+    const page = sfc('<h1>Loyalty</h1><PageSectionBand :heading="t(\'how.title\')"><h3>Earn points</h3></PageSectionBand>');
+    expect((await run(headingHierarchyRule, { 'app/components/PageSectionBand.vue': band, 'app/pages/loyalty.vue': page })).passed).toBe(true);
+    // A component heading that does not fit (an <h4> right after the page's <h1>) neither fills the gap nor is reported.
+    const deep = sfc('<h4>{{ title }}</h4>');
+    const parent = sfc('<h1>Page</h1><FeatureTile title="x" /><h3>Next</h3>');
+    const r = await run(headingHierarchyRule, { 'app/components/FeatureTile.vue': deep, 'app/pages/index.vue': parent });
+    expect(r.violations.map((v) => v.evidence)).toEqual(['<h3>']);
   });
 });
 
