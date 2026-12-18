@@ -103,6 +103,14 @@ describe('A11Y_003 form control labels', () => {
   });
 });
 
+describe('A11Y_003 date and time inputs', () => {
+  it('flags an unlabeled UInputDate / UInputTime and passes one in a labeled UFormField', async () => {
+    expect((await runTemplate(formFieldLabelingRule, '<UInputDate v-model="day" />')).passed).toBe(false);
+    expect((await runTemplate(formFieldLabelingRule, '<UInputTime v-model="at" />')).passed).toBe(false);
+    expect((await runTemplate(formFieldLabelingRule, '<UFormField label="Start"><UInputDate v-model="day" /></UFormField>')).passed).toBe(true);
+  });
+});
+
 describe('A11Y_003 controls hidden from assistive tech', () => {
   it('skips a visual-only control with aria-hidden and tabindex="-1", not one that stays focusable', async () => {
     const hidden = '<button @click="t = !t"><USwitch :model-value="t" tabindex="-1" aria-hidden="true" class="pointer-events-none" /><span>Include stats</span></button>';
@@ -335,6 +343,8 @@ describe('A11Y_007 clickable non-interactive elements', () => {
   it.each([
     '<span class="contents" @click="open = true"><slot /></span>',
     '<article @click="open"><NuxtLink :to="url">Product</NuxtLink></article>',
+    '<div @click="focusEditor"><UEditor v-model="content" /></div>',
+    '<div class="p-2" @click="touched = true"><USlider v-model="volume" aria-label="Volume" /></div>',
   ])('passes wrappers whose click comes from a real control inside: %s', async (tpl) => {
     expect((await runTemplate(keyboardNavAvailableRule, tpl)).passed).toBe(true);
   });

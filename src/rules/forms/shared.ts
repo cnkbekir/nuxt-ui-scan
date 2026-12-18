@@ -20,10 +20,14 @@ export const TEXT_INPUT_TAGS = [
   'UInputNumber',
   'UInputTags',
   'UPinInput',
+  'UInputDate',
+  'UInputTime',
   'input',
   'textarea',
   'select',
 ];
+/** Their `placeholder` prop is a date/time value that seeds the segments, not hint text. */
+export const SEGMENTED_INPUT_TAGS = ['UInputDate', 'UInputTime'];
 export const TOGGLE_INPUT_TAGS = ['UCheckbox', 'USwitch', 'URadioGroup', 'UCheckboxGroup'];
 
 const NON_LABELABLE_INPUT_TYPES = new Set(['hidden', 'submit', 'button', 'reset', 'image']);

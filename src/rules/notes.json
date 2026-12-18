@@ -115,7 +115,7 @@
   },
   "INTERACTION_006": {
     "why": "In Nuxt UI v3 and v4, overlay components bind their visibility state through the open prop instead of modelValue. Using bare v-model silently fails to open or close the overlay when reactive state updates.",
-    "detects": "Checks <UModal>, <UDrawer>, <USlideover>, <UPopover>, <UDropdownMenu>, <UContextMenu>, and <UTooltip> elements and flags any using bare v-model without an :open argument. Returns not applicable if none of those overlay components exist.",
+    "detects": "Checks <UModal>, <UDrawer>, <USlideover>, <UPopover>, <UDropdownMenu>, <UContextMenu>, <UTooltip>, <UCollapsible>, <USidebar>, <UDashboardSidebar>, and <UDashboardSearch> elements and flags any using bare v-model without an :open argument. Returns not applicable if none of those overlay components exist.",
     "bad": "<template>\n  <UModal v-model=\"isOpen\" title=\"Edit profile\">\n    <template #body><ProfileForm /></template>\n  </UModal>\n</template>",
     "good": "<template>\n  <UModal v-model:open=\"isOpen\" title=\"Edit profile\">\n    <template #body><ProfileForm /></template>\n  </UModal>\n</template>"
   },

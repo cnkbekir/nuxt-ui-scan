@@ -14,6 +14,9 @@ const STATIC_TAGS = new Set([
 const INTERACTIVE_TAGS = [
   'a', 'button', 'input', 'select', 'textarea', 'slot', 'UButton', 'ULink', 'NuxtLink', 'RouterLink',
   'UCheckbox', 'UCheckboxGroup', 'USwitch', 'URadioGroup', 'UInput', 'UTextarea', 'USelect', 'USelectMenu', 'UInputMenu',
+  'UInputNumber', 'UInputTags', 'UInputDate', 'UInputTime', 'UInputRating', 'UPinInput', 'USlider', 'UColorPicker',
+  'UFileUpload', 'UListbox', 'UToggle', 'UToggleGroup', 'UCalendar', 'UTabs', 'UPagination', 'UAccordion', 'UTree',
+  'UNavigationMenu', 'UCommandPalette', 'UEditor',
 ];
 
 const normalize = (exp: string) => exp.replace(/\s+/g, '');

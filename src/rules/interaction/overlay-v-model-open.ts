@@ -14,6 +14,10 @@ export const OVERLAY_V_MODEL_TAGS = [
   'UDropdownMenu',
   'UContextMenu',
   'UTooltip',
+  'UCollapsible',
+  'UDashboardSidebar',
+  'UDashboardSearch',
+  'USidebar',
 ];
 
 export function findBareVModel(props: Array<{ type: number; name?: string; arg?: unknown }>): DirectiveNode | undefined {
