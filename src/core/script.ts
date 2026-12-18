@@ -127,7 +127,7 @@ export function nodeSource(block: ScriptBlock, node: Node, max = 160): string {
 
 /**
  * Awaits that settle without I/O a user waits on: a DOM tick, an overlay's answer (`await modal.result`, the user
- * is already looking at the modal) or a clipboard write.
+ * is already looking at the modal), a clipboard write, a view transition or a route change.
  */
 function isInstantAwait(arg: Node | null | undefined): boolean {
   if (!arg) return false;
@@ -135,11 +135,22 @@ function isInstantAwait(arg: Node | null | undefined): boolean {
     arg.type === 'MemberExpression' &&
     arg.property.type === 'Identifier' &&
     arg.property.name === 'result' &&
-    /(modal|overlay|slideover|drawer|dialog|instance|confirm)/i.test(calleeName({ type: 'CallExpression', callee: arg.object } as any) ?? '')
+    // `await modal.result` or `await modal.open(props).result`
+    (arg.object.type === 'CallExpression'
+      ? /(modal|overlay|slideover|drawer|dialog|confirm)\w*\.open$/i.test(calleeName(arg.object) ?? '')
+      : /(modal|overlay|slideover|drawer|dialog|instance|confirm)/i.test(memberName(arg.object as Node) ?? ''))
+  ) return true;
+  // `await transition.finished` / `.ready`: a view transition animating, not a request.
+  if (
+    arg.type === 'MemberExpression' &&
+    arg.property.type === 'Identifier' &&
+    /^(finished|ready|updateCallbackDone)$/.test(arg.property.name) &&
+    /transition/i.test(memberName(arg.object as Node) ?? '')
   ) return true;
   if (arg.type !== 'CallExpression') return false;
   const name = calleeName(arg) ?? '';
-  return /(^|\.)nextTick$|(^|\.)clipboard\.(writeText|write|copy)$|^copy(ToClipboard|Text)?$/.test(name);
+  // Navigation: the route change itself is the feedback (and Nuxt shows its loading indicator).
+  return /(^|\.)nextTick$|(^|\.)clipboard\.(writeText|write|copy)$|^copy(ToClipboard|Text)?$|^navigateTo$|^(router|\$router)\.(push|replace)$/.test(name);
 }
 
 /**

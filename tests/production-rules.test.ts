@@ -240,6 +240,7 @@ describe('PRODUCTION_005 no static inline styles', () => {
     expect((await runTemplate(noInlineStylesRule, '<span style="animation-delay: 0.2s" />')).passed).toBe(true);
     expect((await runTemplate(noInlineStylesRule, '<div style="grid-area: logo" />')).passed).toBe(true);
     expect((await runTemplate(noInlineStylesRule, '<li style="content-visibility: auto; contain-intrinsic-size: 0 32px" />')).passed).toBe(true);
+    expect((await runTemplate(noInlineStylesRule, '<UPageHero style="zoom: 0.85" />')).passed).toBe(true);
     expect((await runTemplate(noInlineStylesRule, '<div style="grid-area: logo; color: red" />')).passed).toBe(false);
   });
 });

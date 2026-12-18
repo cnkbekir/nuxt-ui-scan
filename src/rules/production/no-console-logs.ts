@@ -6,8 +6,11 @@ import { isNonProductionFile, nodeViolation, result } from '../helpers.js';
 
 const ID = 'PRODUCTION_001';
 const DEBUG_CALLS = new Set(['console.log', 'console.debug', 'console.trace', 'console.dir', 'console.table']);
-/** Nitro server code: stdout is the platform's log drain, so console.log is a log line, not debug output. */
-const NITRO_SERVER = /^server\//;
+/**
+ * Nitro server code: stdout is the platform's log drain, so console.log is a log line, not debug output. Covers the
+ * app's server/, a layer's server/ and a local module's runtime/server/ (added with addServerHandler/addServerImportsDir).
+ */
+const NITRO_SERVER = /^(?:layers\/[\w.-]+\/)?server\/|^modules\/[\w.-]+\/(?:src\/)?runtime\/server\//;
 const SERVER_LOG_CALLS = new Set(['console.log']);
 
 /**

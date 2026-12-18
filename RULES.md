@@ -172,7 +172,7 @@ Visiting a broken or mistyped URL without a 404 handler leaves users staring at 
 
 #### What it detects
 
-Checks for a catch-all page matching pages/[...slug].vue; in Nuxt it also accepts error.vue, and in Vue SPAs it checks scripts for a router catch-all route (:pathMatch(.*), :catchAll(.*), path: '*', or :`<name>`(.*)*). Not applicable to Tauri / Electron desktop apps (@tauri-apps/api, electron), whose window has no address bar, to Inertia apps (@inertiajs/vue3) and to SPAs that never create or use a client router (no createRouter(), useRouter(), useRoute(), `<RouterView>` or import from vue-router, e.g. a browser-extension popup or a multi-page site), where the server answers unknown URLs; a vue-router dependency alone does not count, since @nuxt/ui needs it as a peer. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer. Likewise not reported when the scanned package is a Nuxt module (@nuxt/module-builder with src/module.*), a Nuxt layer (package.json main/exports points at nuxt.config) or a component library (no createApp(), ViteSSG(), .mount() or index.html and no Electron/Tauri/Capacitor dependency, published or built as a package), whose app shell belongs to the consuming app.
+Checks for a catch-all page matching pages/[...slug].vue; in Nuxt it also accepts error.vue, and in Vue SPAs it checks scripts for a router catch-all route (:pathMatch(.*), :catchAll(.*), path: '*', or :`<name>`(.*)*). Not applicable to Tauri / Electron desktop apps (any @tauri-apps/* package, electron), whose window has no address bar, to Inertia apps (@inertiajs/vue3) and to SPAs that never create or use a client router (no createRouter(), useRouter(), useRoute(), `<RouterView>` or import from vue-router, e.g. a browser-extension popup or a multi-page site), where the server answers unknown URLs; a vue-router dependency alone does not count, since @nuxt/ui needs it as a peer. Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer. Likewise not reported when the scanned package is a Nuxt module (@nuxt/module-builder with src/module.*), a Nuxt layer (package.json main/exports points at nuxt.config) or a component library (no createApp(), ViteSSG(), .mount() or index.html and no Electron/Tauri/Capacitor dependency, published or built as a package), whose app shell belongs to the consuming app.
 
 #### Flagged
 
@@ -209,7 +209,7 @@ Descriptive page titles and meta descriptions improve search engine indexing, so
 
 #### What it detects
 
-Checks scripts for useHead(), useSeoMeta(), useServerSeoMeta(), or useServerHead(), nuxt.config.* for app.head.title, a non-empty `<title>` in index.html, other Vite page entries (src/**/*.html, WXT entrypoints/**/*.html) or a Blade / Rails ERB layout, nuxt.config `site.name` when a Nuxt SEO module (@nuxtjs/seo, @nuxtseo/module, nuxt-seo-utils) is installed, and in Inertia apps a `<Head title>` / `<Head>``<title>` component or a title option on createInertiaApp(). Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer. Likewise not reported when the scanned package is a Nuxt module (@nuxt/module-builder with src/module.*), a Nuxt layer (package.json main/exports points at nuxt.config) or a component library (no createApp(), ViteSSG(), .mount() or index.html and no Electron/Tauri/Capacitor dependency, published or built as a package), whose app shell belongs to the consuming app.
+Checks scripts for useHead(), useSeoMeta(), useServerSeoMeta(), or useServerHead(), nuxt.config.* for app.head.title, a non-empty `<title>` in index.html, other Vite page entries (src/**/*.html, WXT entrypoints/**/*.html) or a Blade / Rails ERB layout, nuxt.config `site.name` when a Nuxt SEO module (@nuxtjs/seo, @nuxtseo/module, nuxt-seo-utils) is installed, and in Inertia apps a `<Head title>` / `<Head>``<title>` component or a title option on createInertiaApp(). Not reported when nuxt.config extends a Nuxt layer outside the scanned folder (a package such as docus, ../path or github:), because the layer may provide it; a warning names the layer. Likewise not reported when the scanned package is a Nuxt module (@nuxt/module-builder with src/module.*), a Nuxt layer (package.json main/exports points at nuxt.config) or a component library (no createApp(), ViteSSG(), .mount() or index.html and no Electron/Tauri/Capacitor dependency, published or built as a package), whose app shell belongs to the consuming app. Not applicable to Tauri apps (any @tauri-apps/* dependency): the window title is set in tauri.conf.json and there are no search results to describe pages in.
 
 #### Flagged
 
@@ -321,7 +321,7 @@ Validating form inputs before submission prevents invalid data from reaching you
 
 #### What it detects
 
-Checks every `<UForm>` element in templates for a :schema or :validate prop. Exempts `<UForm>` elements using v-bind spread props, forms whose component maps server errors with setErrors() (e.g. Laravel 422 responses), forms with a `<UFormField :error="…">` bound to errors the app validated itself (Inertia useForm form.errors, VeeValidate), forms that are never submitted (no @submit and no submit control such as type="submit", a bound :type or a plain `<button>` without @click; e.g. live settings panels), and returns not applicable if no `<UForm>` exists.
+Checks every `<UForm>` element in templates for a :schema or :validate prop. Exempts `<UForm>` elements using v-bind spread props, forms whose component maps server errors with setErrors() (e.g. Laravel 422 responses) or passes the form's template ref to a call (handleError(error, form)) when a project .ts/.js helper calls setErrors(), forms with a `<UFormField :error="…">` bound to errors the app validated itself (Inertia useForm form.errors, VeeValidate), forms that are never submitted (no @submit and no submit control such as type="submit", a bound :type or a plain `<button>` without @click; e.g. live settings panels), and returns not applicable if no `<UForm>` exists.
 
 #### Flagged
 
@@ -827,7 +827,7 @@ Network requests inevitably fail at times due to timeouts, outages, or permissio
 
 #### What it detects
 
-Checks variable-assigned useFetch, useAsyncData, useLazyFetch, useLazyAsyncData, and useQuery calls in production files that never read error or isError. Exempts error.vue, files using `<NuxtErrorBoundary>`, useQuery with an onError option or global QueryCache/PiniaColada/PiniaColadaQueryHooks onError handler, !data.value guards calling createError()/showError(), templates with a data-guarded v-if and `<UError>`/`<UAlert color="error">`, useAsyncData/useLazyAsyncData handlers that only call or await queryCollection*/queryContent chains or compute in memory without I/O calls, handlers that catch their own errors (every returned promise ends in .catch(), or the awaited work sits in a try whose catch does not rethrow), rest-destructured or escaped bindings, and non-production files.
+Checks variable-assigned useFetch, useAsyncData, useLazyFetch, useLazyAsyncData, and useQuery calls in production files that never read error or isError. Exempts error.vue, files using `<NuxtErrorBoundary>`, useQuery with an onError option or global QueryCache/PiniaColada/PiniaColadaQueryHooks onError handler, !data.value guards calling createError()/showError(), templates with a data-guarded v-if and `<UError>`/`<UAlert color="error">`, useAsyncData/useLazyAsyncData handlers that only call or await queryCollection*/queryContent chains (also inside Promise.all([…]) with literal fallbacks) or compute in memory without I/O calls, handlers that catch their own errors (every returned promise ends in .catch(), or the awaited work sits in a try whose catch does not rethrow), rest-destructured or escaped bindings, and non-production files.
 
 #### Flagged
 
@@ -866,7 +866,7 @@ Dynamic collections frequently start empty or return zero matches after filterin
 
 #### What it detects
 
-Checks v-for elements iterating over dynamic data sources and flags those without a v-if, v-else-if, v-else, or v-show directive on the element, an ancestor, or a sibling. Exempts literal arrays/ranges/objects in v-for, top-level fixed initializers (non-empty arrays, objects, numbers, binary expressions, Array/Array.from/Object.keys|values|entries, fixed computed() expressions, and placeholder/constant ternaries), nested loops over an outer v-for alias, prop-sourced lists (props, $props, defineProps), and decorative repeats (`<USkeleton>`, role="alert", aria-hidden="true", or pointer-events-none); returns not applicable if no dynamic v-for lists exist.
+Checks v-for elements iterating over dynamic data sources and flags those without a v-if, v-else-if, v-else, or v-show directive on the element, an ancestor, or a sibling. Exempts literal arrays/ranges/objects in v-for, counts such as range(0, 5) / times(n) / Array(n) with numeric or SCREAMING_CASE arguments, SCREAMING_CASE constants not declared in the file with a dynamic value (NAVIGATION_ITEMS, usually imported from a config file), top-level fixed initializers (non-empty arrays, objects, numbers, binary expressions, Array/Array.from/Object.keys|values|entries, fixed computed() expressions, and placeholder/constant ternaries), nested loops over an outer v-for alias, prop-sourced lists (props, $props, defineProps), and decorative repeats (`<USkeleton>`, role="alert", aria-hidden="true", or pointer-events-none); returns not applicable if no dynamic v-for lists exist.
 
 #### Flagged
 
@@ -905,7 +905,7 @@ Buttons that trigger asynchronous actions without a pending indicator encourage 
 
 #### What it detects
 
-Checks `<UButton>` elements with async @click handlers and `<UButton type="submit">` elements inside `<UForm>` with async @submit handlers (ignoring named async functions whose block body neither awaits nor returns a value, or only awaits nextTick(), an overlay answer such as modal.result / instance.result, or a clipboard write via clipboard.* useClipboard's copy() or a copyToClipboard() / copyText() helper). Exempts buttons (or parent `<UForm>` for submit buttons) with loading, loading-auto, bound :disabled, a bound :aria-busy, a bound prop referencing a pending flag (loading, pending, busy, saving, sending, deleting, …), or, for the button itself, content toggled on a pending flag (v-if / v-else-if / v-show, e.g. a spinner in the #leading slot); returns not applicable if no async button candidates exist.
+Checks `<UButton>` elements with async @click handlers and `<UButton type="submit">` elements inside `<UForm>` with async @submit handlers (ignoring named async functions whose block body neither awaits nor returns a value, or only awaits nextTick(), an overlay answer such as modal.result / instance.result, a clipboard write via clipboard.* useClipboard's copy() or a copyToClipboard() / copyText() helper, a route change via navigateTo() / router.push() / router.replace(), or a view transition's .finished / .ready; modal.open(…).result counts as an overlay answer). Exempts buttons (or parent `<UForm>` for submit buttons) with loading, loading-auto, bound :disabled, a bound :aria-busy, a bound prop referencing a pending flag (loading, pending, busy, saving, sending, deleting, …), or, for the button itself, content toggled on a pending flag (v-if / v-else-if / v-show, e.g. a spinner in the #leading slot); returns not applicable if no async button candidates exist.
 
 #### Flagged
 
@@ -1016,7 +1016,7 @@ Alternative text conveys the meaning of images to screen reader users and serves
 
 #### What it detects
 
-Checks `<img>`, `<NuxtImg>`, `<NuxtPicture>`, and `<UAvatar>` (with a src prop) elements and flags any missing an alt prop or attribute. Exempts v-bind spread props, aria-hidden="true", role="presentation" or role="none", and `<UAvatar>` without src.
+Checks `<img>`, `<NuxtImg>`, `<NuxtPicture>`, and `<UAvatar>` (with a src prop) elements and flags any missing an alt prop or attribute. Exempts v-bind spread props, aria-hidden="true" on the image or an ancestor (unless a link or button sits between them), role="presentation" or role="none", and `<UAvatar>` without src.
 
 #### Flagged
 
@@ -1198,7 +1198,7 @@ Native buttons and `<UButton>` include keyboard focusability and Enter/Space act
 
 #### What it detects
 
-Flags static HTML tags (div, span, li, td, tr, section, svg, etc.) with a non-empty @click listener unless they have both a tabindex prop and a @keydown, @keyup, or @keypress handler. Exempts aria-hidden="true", v-html, empty @click.stop modifiers, role="option" / role="treeitem" (keyboard handled by the composite widget), backdrops and canvases whose click only dismisses or deselects (@click.self or a fixed inset-0 layer with a close / hide / clear handler, `open = false`, `select(null)`), @click.capture listeners around a component or control, and wrappers containing a descendant interactive element (`<a>`, `<button>`, `<input>`, `<select>`, `<textarea>`, `<slot>`, `<UButton>`, `<ULink>`, `<NuxtLink>`, `<RouterLink>`, `<UCheckbox>`, `<USwitch>`, `<URadioGroup>`, Nuxt UI inputs, or tabindex="0") without its own @click, and elements whose @click expression an enabled, focusable control in the same template also runs (an overlay next to a copy `<UButton>`, a table row with a select `<button>`); returns not applicable if no parsed Vue templates exist.
+Flags static HTML tags (div, span, li, td, tr, section, svg, etc.) with a non-empty @click listener unless they have both a tabindex prop and a @keydown, @keyup, or @keypress handler. Exempts aria-hidden="true", v-html, empty @click.stop modifiers, role="option" / role="treeitem" (keyboard handled by the composite widget), backdrops and canvases whose click only dismisses or deselects (@click.self or a fixed inset-0 layer with a close / hide / clear handler, `open = false`, `select(null)`), a click that only dismisses (close / closeMenu() / hide / `isOpen = false`) inside an overlay that closes on Escape (`<UPopover>`, `<UModal>`, `<USlideover>`, `<UDrawer>`, `<UTooltip>`, `<UContextMenu>`, `<UDropdownMenu>`; not when the overlay sets :dismissible), @click.capture listeners around a component or control, and wrappers containing a descendant interactive element (`<a>`, `<button>`, `<input>`, `<select>`, `<textarea>`, `<slot>`, `<UButton>`, `<ULink>`, `<NuxtLink>`, `<RouterLink>`, `<UCheckbox>`, `<USwitch>`, `<URadioGroup>`, Nuxt UI inputs, or tabindex="0") without its own @click, and elements whose @click expression an enabled, focusable control in the same template also runs (an overlay next to a copy `<UButton>`, a table row with a select `<button>`); returns not applicable if no parsed Vue templates exist.
 
 #### Flagged
 
@@ -1234,7 +1234,7 @@ Nuxt UI v4 overlays (`<UModal>`, `<UDrawer>`, `<USlideover>`) wrap Reka UI dialo
 
 #### What it detects
 
-Checks `<UModal>`, `<UDrawer>`, and `<USlideover>` elements and flags any missing title, aria-label, or aria-labelledby props and lacking #title, #header, or #content slots. Exempts v-bind spread props and returns not applicable if none of those overlays exist.
+Checks `<UModal>`, `<UDrawer>`, and `<USlideover>` elements and flags any missing title, aria-label, or aria-labelledby props and lacking #title, #header, or #content slots. Exempts overlays that render Reka UI's `<DialogTitle>` themselves (e.g. inside `<VisuallyHidden>` in the #body slot), v-bind spread props and returns not applicable if none of those overlays exist.
 
 #### Flagged
 
@@ -1276,7 +1276,7 @@ Leftover debug console calls clutter browser developer tools, risk leaking inter
 
 #### What it detects
 
-Scans script blocks in production Vue, TypeScript, and JavaScript files for console.log, console.debug, console.trace, console.dir, and console.table calls. Exempts console.warn/console.error, console.log in Nitro server code (server/** of a Nuxt app, where stdout is the platform log drain; console.debug/trace/dir/table are still flagged there) and in .ts/.js modules that import server-only or build-time packages (node:*, drizzle-orm, stripe, the better-auth server, @nuxt/kit), calls inside the app's own logging helpers (the innermost function is named log, logDebug/logTrace/logInfo/… or …Logger, or is a level method such as debug() of an object built by one; login(), logEvent() or business code nested in a logger do not count), and non-production files (tests, stories, scripts, cli/ and bin/ tools, *.e2e.* and *-e2e.[cm][jt]s scripts, and *.config.*).
+Scans script blocks in production Vue, TypeScript, and JavaScript files for console.log, console.debug, console.trace, console.dir, and console.table calls. Exempts console.warn/console.error, console.log in Nitro server code (server/** of a Nuxt app or of a layers/*/ folder, and a local module's modules/*/runtime/server/**, where stdout is the platform log drain; console.debug/trace/dir/table are still flagged there) and in .ts/.js modules that import server-only or build-time packages (node:*, drizzle-orm, stripe, the better-auth server, @nuxt/kit), calls inside the app's own logging helpers (the innermost function is named log, logDebug/logTrace/logInfo/… or …Logger, or is a level method such as debug() of an object built by one; login(), logEvent() or business code nested in a logger do not count), and non-production files (tests, stories, scripts, cli/ and bin/ tools, *.e2e.* and *-e2e.[cm][jt]s scripts, and *.config.*).
 
 #### Flagged
 
@@ -1340,7 +1340,7 @@ Static style="..." attributes bypass Tailwind utilities and Nuxt UI theme tokens
 
 #### What it detects
 
-Scans Vue templates for elements with a static style="..." attribute whose declarations are not solely CSS custom properties (--*), theme-token expressions, or properties with no Tailwind utility and no color (animation-delay, grid-area, grid-template-areas, content-visibility, contain-intrinsic-size, view-transition-name, anchor-name, position-anchor). Exempts shapes inside an `<svg>` (vector artwork fills and strokes; HTML inside `<foreignObject>` is still checked), OG image templates rendered by Satori/Takumi (components/OgImage/, og-image/, og/, *.satori.vue, *.takumi.vue), dynamic :style bindings and static style attributes whose declarations are all --* custom properties or theme-token var(--*) expressions (e.g. gradients or color-mix() without hard-coded colors or lengths); returns not applicable if no parsed Vue templates exist.
+Scans Vue templates for elements with a static style="..." attribute whose declarations are not solely CSS custom properties (--*), theme-token expressions, or properties with no Tailwind utility and no color (animation-delay, grid-area, grid-template-areas, content-visibility, contain-intrinsic-size, view-transition-name, anchor-name, position-anchor, zoom). Exempts shapes inside an `<svg>` (vector artwork fills and strokes; HTML inside `<foreignObject>` is still checked), OG image templates rendered by Satori/Takumi (components/OgImage/, og-image/, og/, *.satori.vue, *.takumi.vue), dynamic :style bindings and static style attributes whose declarations are all --* custom properties or theme-token var(--*) expressions (e.g. gradients or color-mix() without hard-coded colors or lengths); returns not applicable if no parsed Vue templates exist.
 
 #### Flagged
 

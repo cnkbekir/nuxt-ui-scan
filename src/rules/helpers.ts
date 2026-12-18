@@ -61,10 +61,16 @@ export function isBrowserExtension(ctx: { packageJson?: Record<string, any> }): 
   return ['wxt', '@crxjs/vite-plugin', 'plasmo', 'vite-plugin-web-extension', '@samrum/vite-plugin-web-extension'].some((d) => deps[d]);
 }
 
-/** A desktop app shell (Tauri, Electron): the window has no address bar, so users cannot open an unknown URL. */
+/** A desktop app shell (any @tauri-apps/* package, Electron): the window has no address bar, so users cannot open an unknown URL. */
 export function isDesktopApp(ctx: { packageJson?: Record<string, any> }): boolean {
   const deps = { ...(ctx.packageJson?.dependencies ?? {}), ...(ctx.packageJson?.devDependencies ?? {}) };
-  return ['@tauri-apps/api', 'electron'].some((d) => deps[d]);
+  return Object.keys(deps).some((d) => d.startsWith('@tauri-apps/') || d === 'electron');
+}
+
+/** A Tauri app: the native window title comes from tauri.conf.json, and there is no search engine to describe pages to. */
+export function isTauriApp(ctx: { packageJson?: Record<string, any> }): boolean {
+  const deps = { ...(ctx.packageJson?.dependencies ?? {}), ...(ctx.packageJson?.devDependencies ?? {}) };
+  return Object.keys(deps).some((d) => d.startsWith('@tauri-apps/'));
 }
 
 export function projectViolation(filePath: string, evidence: string, fixSuggestion: string): RuleViolation {
