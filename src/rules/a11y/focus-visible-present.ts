@@ -40,6 +40,9 @@ function restoresFocus(cls: string): boolean {
     const variants = parts.slice(0, -1);
     if (REMOVAL_UTILITY.test(utility)) continue;
     if (variants.includes('focus-visible') || variants.includes('focus-within')) return true;
+    // `group-has-focus-visible:underline` on the focused link itself (the group is its card): it styles this element
+    // while it has keyboard focus.
+    if (variants.some((v) => /^group-has-focus(-visible)?(\/[\w-]+)?$/.test(v)) && FOCUS_DRAWING_UTILITY.test(utility)) return true;
     if (variants.includes('focus') && FOCUS_DRAWING_UTILITY.test(utility)) return true;
   }
   return false;
@@ -166,6 +169,35 @@ function drawsFocusForGroup(el: ElementNode): boolean {
 /** `:ui` slots that are never focused themselves, such as the sliding tab `indicator`. */
 const DECORATIVE_UI_SLOT = /\bindicator\s*:\s*(['"`])[^'"`]*\1/g;
 
+/**
+ * `:ui` slots that Nuxt UI's own theme already styles with `focus:outline-none`: dialog and popover panels that
+ * Reka UI focuses programmatically (focus then moves to a control inside), scroll viewports and the calendar grid.
+ * Repeating or extending that class in `:ui` does not remove a focus indicator users rely on.
+ */
+const LIBRARY_FOCUS_SLOTS: Record<string, string[]> = {
+  UModal: ['content'],
+  USlideover: ['content'],
+  UDrawer: ['content'],
+  UPopover: ['content'],
+  UCommandPalette: ['content', 'viewport'],
+  UAccordion: ['content'],
+  UListbox: ['content'],
+  UCalendar: ['grid'],
+  UCarousel: ['root'],
+  USelectMenu: ['focusScope'],
+  UToaster: ['viewport'],
+  UContentNavigation: ['content'],
+  UContentToc: ['content'],
+};
+
+/** Class text of an element without the `:ui` slots that never carry its focus indicator. */
+function focusRelevantClassText(el: ElementNode): string {
+  let cls = classText(el).replace(DECORATIVE_UI_SLOT, '');
+  const slots = LIBRARY_FOCUS_SLOTS[el.tag];
+  if (slots) cls = cls.replace(new RegExp(`\\b(${slots.join('|')})\\s*:\\s*(['"\`])[^'"\`]*\\2`, 'g'), '');
+  return cls;
+}
+
 export const focusVisiblePresentRule: Rule = {
   id: ID,
   name: 'Focus Indicator Not Removed',
@@ -183,7 +215,7 @@ export const focusVisiblePresentRule: Rule = {
     for (const file of files) {
       const localFocus = localCssFocusClasses(file);
       const offenders = findElements(file.templateAst, (el, ancestors) => {
-        const cls = classText(el).replace(DECORATIVE_UI_SLOT, '');
+        const cls = focusRelevantClassText(el);
         if (!removesOutline(cls) || restoresFocus(cls)) return false;
         // tabindex="-1" targets (skip-link destinations) only receive programmatic focus.
         if (getStaticProp(el, 'tabindex') === '-1') return false;

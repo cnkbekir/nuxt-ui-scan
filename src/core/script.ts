@@ -206,3 +206,29 @@ function collectAsyncNames(file: ParsedFile, awaitingOnly: boolean): Set<string>
 export function scriptSource(file: ParsedFile): string {
   return file.scripts.map((b) => b.content).join('\n');
 }
+
+/**
+ * Imports that only run on a server: Node built-ins, Nitro/h3, ORMs and database drivers, server SDKs, the
+ * better-auth server (not `better-auth/vue` or `better-auth/client`), anything under a `server/` directory, and
+ * `@nuxt/kit` (a Nuxt module runs in Node at build time).
+ */
+const SERVER_ONLY_IMPORT = [
+  /^node:/,
+  /^(h3|nitropack|nitro|drizzle-orm|@prisma\/client|pg|mysql2|mongoose|firebase-admin|nodemailer|ioredis|stripe)(\/|$)/,
+  /^better-auth(\/(adapters|api|plugins|node)(\/|$)|$)/,
+  /^@better-auth\/[\w-]+(\/(?!client)[\w/-]*)?$/,
+  /^@aws-sdk\//,
+  /(^|\/)server\//,
+  /^#server(\/|$)/,
+  // Build-time Node code: Nuxt modules.
+  /^(@nuxt\/kit|nuxt\/kit)$/,
+];
+
+/** Whether a script block imports a server-only module, so it cannot be client code. */
+export const importsServerOnly = memoize((block: ScriptBlock): boolean => {
+  const ast = getScriptAst(block);
+  if (!ast) return false;
+  return ast.program.body.some(
+    (s) => s.type === 'ImportDeclaration' && s.importKind !== 'type' && SERVER_ONLY_IMPORT.some((re) => re.test(s.source.value))
+  );
+});

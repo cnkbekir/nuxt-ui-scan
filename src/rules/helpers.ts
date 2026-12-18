@@ -74,7 +74,9 @@ export function rootComponentPath(files: ParsedFile[], fallback = 'app.vue'): st
 export function isNonProductionFile(relativePath: string): boolean {
   return (
     /(^|\/)(tests?|__tests__|e2e|cypress|playwright|scripts|cli|bin|\.storybook|stories)\//.test(relativePath) ||
-    /\.(test|spec|stories|story)\.[a-z]+$/.test(relativePath) ||
+    /\.(test|spec|stories|story|e2e)\.[a-z]+$/.test(relativePath) ||
+    // Standalone end-to-end scripts: `llama-e2e.mjs`, `checkout-e2e.ts`.
+    /-e2e\.[cm]?[jt]s$/.test(relativePath) ||
     /(^|\/)[^/]+\.config\.[a-z]+$/.test(relativePath)
   );
 }

@@ -193,6 +193,26 @@ describe('A11Y_006 focus indicator not removed', () => {
   });
 });
 
+describe('A11Y_006 Nuxt UI :ui slots', () => {
+  it.each([
+    `<UModal v-model:open="open" :ui="{ content: 'sm:max-w-4xl border-0 ring-0 focus:outline-none' }" />`,
+    `<USlideover :ui="{ content: 'outline-none max-w-md' }" />`,
+    `<UCommandPalette :ui="{ viewport: 'outline-none', input: 'h-12' }" />`,
+  ])('passes slots Nuxt UI already styles with focus:outline-none: %s', async (tpl) => {
+    expect((await runTemplate(focusVisiblePresentRule, tpl)).passed).toBe(true);
+  });
+
+  it('still flags the same removal on a focusable slot', async () => {
+    expect((await runTemplate(focusVisiblePresentRule, `<UModal :ui="{ close: 'outline-none' }" />`)).passed).toBe(false);
+    expect((await runTemplate(focusVisiblePresentRule, `<UInput :ui="{ base: 'focus:outline-none' }" aria-label="q" />`)).passed).toBe(false);
+  });
+
+  it('passes a link that draws its indicator through group-has-focus-visible', async () => {
+    const tpl = '<article class="group"><NuxtLink to="/w" class="focus-visible:outline-none group-has-focus-visible:underline">W</NuxtLink></article>';
+    expect((await runTemplate(focusVisiblePresentRule, tpl)).passed).toBe(true);
+  });
+});
+
 describe('A11Y_006 CSS focus styles', () => {
   it('accepts a :focus-visible rule for the element class in <style> or a stylesheet', async () => {
     const sfcWithStyle = `<template><canvas class="globe outline-none" tabindex="0" /><button class="row outline-none">x</button></template>

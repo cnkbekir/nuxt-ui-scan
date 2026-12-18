@@ -106,6 +106,24 @@ describe('PRODUCTION_001 file scope', () => {
     });
     expect(r.passed).toBe(true);
   });
+
+  it('ignores standalone e2e scripts but not names that only end in -test', async () => {
+    const r = await run(noConsoleLogsRule, {
+      'llama-e2e.mjs': 'console.log("step 1")',
+      'app/utils/speed-test.ts': 'console.log("x")',
+    });
+    expect(r.violations.map((v) => v.filePath)).toEqual([expect.stringContaining('speed-test.ts')]);
+  });
+
+  it('allows console.log in Nuxt modules and server-only .ts modules, not in client modules', async () => {
+    const r = await run(noConsoleLogsRule, {
+      'src/module.ts': 'import { defineNuxtModule } from "@nuxt/kit"\nexport default defineNuxtModule({ setup() { console.log("admin routes added") } })',
+      'lib/auth.ts': 'import { betterAuth } from "better-auth"\nexport const auth = betterAuth({ hooks: { after: () => console.log("signed in") } })',
+      'lib/auth-client.ts': 'import { createAuthClient } from "better-auth/vue"\nconsole.log("client")',
+      'src/module-debug.ts': 'import { defineNuxtModule } from "@nuxt/kit"\nconsole.debug("x")',
+    });
+    expect(r.violations.map((v) => v.filePath.replace('/project/', '')).sort()).toEqual(['lib/auth-client.ts', 'src/module-debug.ts']);
+  });
 });
 
 describe('PRODUCTION_002 no hardcoded API URLs', () => {
@@ -117,6 +135,17 @@ describe('PRODUCTION_002 no hardcoded API URLs', () => {
     });
     expect(r.violations).toHaveLength(1);
     expect(r.violations[0].filePath).toContain('backend.ts');
+  });
+
+  it('treats .ts modules that import server-only packages as server code', async () => {
+    const r = await run(noHardcodedUrlsRule, {
+      'layers/auth/lib/auth.ts':
+        'import { betterAuth } from "better-auth"\nimport { useDrizzle } from "#layers/db/server/utils/drizzle"\nexport const me = () => $fetch("https://api.linkedin.com/v2/userinfo")',
+      'app/lib/auth-client.ts': 'import { createAuthClient } from "better-auth/vue"\nexport const me = () => $fetch("https://api.example.com/me")',
+      'app/utils/types.ts': 'import type { H3Event } from "h3"\nexport const load = () => $fetch("https://api.example.com/items")',
+      'app/lib/local.ts': 'import { readFile } from "node:fs/promises"\nexport const get = () => $fetch("http://localhost:3001/x")',
+    });
+    expect(r.violations.map((v) => v.filePath.replace('/project/', '')).sort()).toEqual(['app/lib/auth-client.ts', 'app/lib/local.ts', 'app/utils/types.ts']);
   });
 
   it('ignores generated clients and the Nuxt UI template mock API', async () => {
@@ -203,6 +232,13 @@ describe('PRODUCTION_005 no static inline styles', () => {
     expect((await runTemplate(noInlineStylesRule, '<div style="color: red" />')).passed).toBe(false);
     expect((await runTemplate(noInlineStylesRule, '<div :style="{ color }" />')).passed).toBe(true);
     expect((await runTemplate(noInlineStylesRule, '<div style="--tw-gradient-via-position: 62%; --accent: #fff" />')).passed).toBe(true);
+  });
+
+  it('allows properties that have no utility class and no color, unless mixed with one that has', async () => {
+    expect((await runTemplate(noInlineStylesRule, '<span style="animation-delay: 0.2s" />')).passed).toBe(true);
+    expect((await runTemplate(noInlineStylesRule, '<div style="grid-area: logo" />')).passed).toBe(true);
+    expect((await runTemplate(noInlineStylesRule, '<li style="content-visibility: auto; contain-intrinsic-size: 0 32px" />')).passed).toBe(true);
+    expect((await runTemplate(noInlineStylesRule, '<div style="grid-area: logo; color: red" />')).passed).toBe(false);
   });
 });
 

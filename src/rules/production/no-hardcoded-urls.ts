@@ -1,7 +1,7 @@
 import type { Node } from '@babel/types';
 import type { AuditContext, ScriptBlock } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
-import { calleeName, getScriptAst, memoize, walkAst } from '../../core/script.js';
+import { calleeName, getScriptAst, importsServerOnly, memoize, walkAst } from '../../core/script.js';
 import { isNonProductionFile, nodeViolation, result } from '../helpers.js';
 
 const ID = 'PRODUCTION_002';
@@ -25,7 +25,10 @@ const IGNORED_DOMAINS = [
   'registry.npmjs.org',
 ];
 
-/** Server-side code (Nitro routes, Nuxt modules) may call fixed third-party APIs; only local hosts are a problem there. */
+/**
+ * Server-side code (Nitro routes, Nuxt modules, and .ts modules that import server-only packages such as a
+ * better-auth server config) may call fixed third-party APIs; only local hosts are a problem there.
+ */
 const SERVER_SIDE = /^(server|modules)\//;
 const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|\[::1\])$/;
 
@@ -97,9 +100,10 @@ export const noHardcodedUrlsRule: Rule = {
     const fix = 'Move the URL to runtimeConfig (useRuntimeConfig().public.apiBase) or import.meta.env.VITE_API_URL.';
 
     for (const file of files) {
-      const serverSide = SERVER_SIDE.test(file.relativePath);
-      const flags = (url: string) => !isIgnored(url) && (!serverSide || LOCAL_HOST.test(hostOf(url) ?? ''));
+      const serverPath = SERVER_SIDE.test(file.relativePath);
       for (const block of file.scripts) {
+        const serverSide = serverPath || (!file.relativePath.endsWith('.vue') && importsServerOnly(block));
+        const flags = (url: string) => !isIgnored(url) && (!serverSide || LOCAL_HOST.test(hostOf(url) ?? ''));
         for (const { node, url } of literalUrlNodes(block)) {
           if (flags(url)) violations.push(nodeViolation(file, block, node, fix));
         }
