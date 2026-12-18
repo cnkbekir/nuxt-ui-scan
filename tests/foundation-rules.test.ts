@@ -142,6 +142,8 @@ describe('FOUNDATION_005 404 page', () => {
   it('does not apply to a Tauri or Electron desktop app', async () => {
     const tauri = JSON.stringify({ dependencies: { nuxt: '^4.0.0', '@nuxt/ui': '^4.0.0', '@tauri-apps/api': '^2.0.0' } });
     expect((await run(notFoundPageRule, { 'package.json': tauri, 'app/app.vue': sfc('<UApp />') }, 'nuxt')).notApplicable).toBe(true);
+    const plugins = JSON.stringify({ dependencies: { nuxt: '^4.0.0', '@tauri-apps/plugin-os': '~2.4.0' } });
+    expect((await run(notFoundPageRule, { 'package.json': plugins, 'app/app.vue': sfc('<UApp />') }, 'nuxt')).notApplicable).toBe(true);
   });
 
   it('does not apply to an SPA without a client router (widget, extension popup)', async () => {
@@ -177,6 +179,12 @@ describe('FOUNDATION_006 metadata configured', () => {
 
   it('fails when no metadata is configured', async () => {
     expect((await run(metadataConfiguredRule, { 'app.vue': sfc('<div />'), 'index.html': '<html><head><title></title></head></html>' })).passed).toBe(false);
+  });
+
+  it('is n/a for a Tauri app (the window title lives in tauri.conf.json), not for Electron', async () => {
+    const pkg = (dep: string) => JSON.stringify({ dependencies: { nuxt: '^4.0.0', [dep]: '^2.0.0' } });
+    expect((await run(metadataConfiguredRule, { 'package.json': pkg('@tauri-apps/plugin-os'), 'app.vue': sfc('<div />') })).notApplicable).toBe(true);
+    expect((await run(metadataConfiguredRule, { 'package.json': pkg('electron'), 'app.vue': sfc('<div />') })).passed).toBe(false);
   });
 });
 

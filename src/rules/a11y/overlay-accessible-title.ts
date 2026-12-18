@@ -26,7 +26,9 @@ export const overlayAccessibleTitleRule: Rule = {
           hasProp(el, 'title', 'aria-label', 'aria-labelledby') ||
           hasSlot(el, 'title') ||
           hasSlot(el, 'header') ||
-          hasSlot(el, 'content')
+          hasSlot(el, 'content') ||
+          // Reka UI's own <DialogTitle> (often inside <VisuallyHidden>) placed in the #body slot.
+          findElements(el, (e) => isTag(e, 'DialogTitle')).length > 0
         ) {
           continue;
         }

@@ -21,6 +21,11 @@ function hasConditional(el: ElementNode): boolean {
   return CONDITIONAL.some((d) => getDirective(el, d));
 }
 
+/** SCREAMING_CASE names are constants by convention (`NAVIGATION_ITEMS` imported from a config file). */
+const CONSTANT_NAME = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/;
+const COUNT_ARG = String.raw`(?:\d+|[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*)`;
+const FIXED_CALL = new RegExp(String.raw`^(?:[\w$]+\.)?(?:range|times|Array)\(\s*${COUNT_ARG}(?:\s*,\s*${COUNT_ARG})*\s*\)`);
+
 const FIXED_FACTORIES = new Set(['Array.from', 'Array', 'Object.keys', 'Object.values', 'Object.entries', 'computed']);
 
 /** An initializer that can never yield an empty data list: literals, counts, Array.from(…), `cond ? x : []`. */
@@ -124,8 +129,10 @@ export const emptyStatePresentRule: Rule = {
       for (const { el, ancestors } of findElements(file.templateAst, (e) => Boolean(getDirective(e, 'for')))) {
         const parts = forParts(el);
         if (!parts || /^[\[{\d'"`]/.test(parts.source)) continue; // literal arrays, ranges, objects
+        // range(0, 5), Array(3): a count, not data.
+        if (FIXED_CALL.test(parts.source)) continue;
         const root = parts.source.split(/[.?[(\s]/)[0];
-        if (facts.fixed.has(root)) continue;
+        if (facts.fixed.has(root) || CONSTANT_NAME.test(root)) continue;
         // A nested loop over the outer item (section.fields) is part of that item, not a data list.
         if (ancestors.some((a) => forParts(a)?.aliases.includes(root))) continue;
         // Lists received as props: the parent that loads the data owns the empty state.

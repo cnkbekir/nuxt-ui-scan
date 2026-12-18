@@ -71,10 +71,23 @@ const COMPOSITE_CHILD_ROLES = new Set(['option', 'treeitem']);
 const DISMISS_ACTION =
   /(?:^|[^A-Za-z])(close|hide|dismiss|deselect|unselect|clear|collapse)|[a-z](Close|Hide|Dismiss|Deselect|Unselect|Clear|Collapse)(?![a-z])|(?<![=!<>])=\s*(false|null|undefined)\b(?!\s*[=&|?])|\bset\w*\(\s*(null|undefined|false)\s*\)/;
 
-function isMouseOnlyConvenience(el: ElementNode, click: Parameters<typeof modifiers>[0] & { exp?: unknown }): boolean {
+/** A handler that does nothing but close: `close`, `close()`, `closeMenu()`, `open = false`. `close(); edit()` does more. */
+const ONLY_DISMISS = /^\s*(?:(?:close|hide|dismiss)(?:Menu|Popover|Modal|Dropdown|Panel|Dialog|Drawer|Sidebar|Overlay|Tooltip)?\s*(?:\(\s*\))?|[\w$.]+\s*=\s*false)\s*;?\s*$/;
+
+/** Overlays that close on Escape: a click-to-dismiss inside them duplicates a keyboard path. */
+const ESCAPABLE_OVERLAYS = ['UPopover', 'UModal', 'USlideover', 'UDrawer', 'UTooltip', 'UContextMenu', 'UDropdownMenu'];
+
+function isMouseOnlyConvenience(
+  el: ElementNode,
+  click: Parameters<typeof modifiers>[0] & { exp?: unknown },
+  ancestors: ElementNode[] = []
+): boolean {
   const mods = modifiers(click);
   const dismisses = DISMISS_ACTION.test(directiveExp(click as any) ?? '');
   if (mods.includes('self') && dismisses) return true;
+  if (ONLY_DISMISS.test(directiveExp(click as any) ?? '') && ancestors.some((a) => ESCAPABLE_OVERLAYS.includes(normalizeTag(a.tag)))) {
+    return true;
+  }
   const cls = classText(el).split(/[\s'"`]+/);
   if (cls.includes('fixed') && cls.includes('inset-0') && dismisses) return true;
   if (mods.includes('capture')) {
@@ -105,14 +118,14 @@ export const keyboardNavAvailableRule: Rule = {
 
     for (const file of files) {
       const reachable = keyboardReachableActions(file.templateAst);
-      const offenders = findElements(file.templateAst, (el) => {
+      const offenders = findElements(file.templateAst, (el, ancestors) => {
         if (!STATIC_TAGS.has(el.tag)) return false;
         const click = getEvent(el, 'click');
         if (!click || !directiveExp(click)) return false; // `@click.stop` only stops propagation
         if (getStaticProp(el, 'aria-hidden') === 'true') return false;
         if (getDirective(el, 'html')) return false; // click delegation for injected HTML links
         if (COMPOSITE_CHILD_ROLES.has(getStaticProp(el, 'role') ?? '')) return false;
-        if (isMouseOnlyConvenience(el, click as any)) return false;
+        if (isMouseOnlyConvenience(el, click as any, ancestors)) return false;
         if (containsInteractive(el)) return false;
         if (reachable.has(normalize(directiveExp(click)!))) return false;
         const focusable = hasProp(el, 'tabindex');

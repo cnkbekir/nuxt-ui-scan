@@ -17,9 +17,10 @@ export const imageAltPresentRule: Rule = {
 
     for (const file of templateFiles(ctx.vueFiles)) {
       const images = findElements(file.templateAst, (el) => isTag(el, 'img', 'NuxtImg', 'NuxtPicture', 'UAvatar'));
-      for (const { el } of images) {
+      for (const { el, ancestors } of images) {
         if (hasSpreadProps(el) || hasProp(el, 'alt')) continue;
-        if (getStaticProp(el, 'aria-hidden') === 'true') continue;
+        // Hidden from assistive technology with its whole subtree (a decorative reflection, a backdrop).
+        if ([el, ...ancestors].some((a) => getStaticProp(a, 'aria-hidden') === 'true')) continue;
         const role = getStaticProp(el, 'role');
         if (role === 'presentation' || role === 'none') continue;
         // UAvatar without src renders initials / icon, which needs no alt.

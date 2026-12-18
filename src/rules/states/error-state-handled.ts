@@ -58,6 +58,21 @@ function chainRootName(node: Node): string | undefined {
   return n?.type === 'Identifier' ? n.name : undefined;
 }
 
+/**
+ * Awaiting only Nuxt Content: `queryCollection(…).all()`, or `Promise.all([…])` over such queries (or literal
+ * fallbacks like `locale === 'en' ? [] : queryCollection('docs_en').all()`).
+ */
+function awaitsLocalContent(node: Node): boolean {
+  const n: any = node;
+  if (!n) return false;
+  if (n.type === 'ArrayExpression') return true;
+  if (n.type === 'ConditionalExpression') return awaitsLocalContent(n.consequent) && awaitsLocalContent(n.alternate);
+  if (n.type === 'CallExpression' && calleeName(n) === 'Promise.all' && n.arguments[0]?.type === 'ArrayExpression') {
+    return n.arguments[0].elements.every((e: Node | null) => e && awaitsLocalContent(e));
+  }
+  return LOCAL_CONTENT.test(chainRootName(n) ?? '');
+}
+
 /** The handler catches its own failure (`.catch(…)` or try/catch), so useAsyncData never sets `error`. */
 function contains(node: Node, test: (n: Node) => boolean): boolean {
   let found = false;
@@ -127,7 +142,7 @@ export function handlerKind(u: FetchUsage): 'content' | 'memory' | 'io' | 'caugh
   let content = false;
   let io = false;
   walkAst(fn as Node, (n) => {
-    if (n.type === 'AwaitExpression' && !LOCAL_CONTENT.test(chainRootName(n.argument as Node) ?? '')) io = true;
+    if (n.type === 'AwaitExpression' && !awaitsLocalContent(n.argument as Node)) io = true;
     if (n.type === 'CallExpression') {
       const name = calleeName(n) ?? '';
       if (LOCAL_CONTENT.test(name.split('.')[0])) content = true;

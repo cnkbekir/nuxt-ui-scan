@@ -29,6 +29,18 @@ describe('FORMS_001 UForm validation', () => {
     expect(r.passed).toBe(true);
   });
 
+  it('accepts a form whose ref goes to a shared helper that calls setErrors()', async () => {
+    const helper = 'export function handleError(error, form) { form?.value?.setErrors(toIssues(error)) }';
+    const page = (call: string) =>
+      sfc(`<UForm ref="leaveForm" :state="state" @submit="onLeave">${FIELD}<UButton type="submit">Leave</UButton></UForm>`, `async function onLeave() { const { error } = await api(); ${call} }`);
+    for (const call of ['if (error) return handleError(error, leaveForm)', 'handleError(leaveForm.value)']) {
+      expect((await run(uFormSchemaRule, { 'app/utils/handleError.ts': helper, 'app/pages/a.vue': page(call) })).passed, call).toBe(true);
+    }
+    // The helper must exist, and the ref must be passed, not just mentioned.
+    expect((await run(uFormSchemaRule, { 'app/pages/a.vue': page('handleError(error, leaveForm)') })).passed).toBe(false);
+    expect((await run(uFormSchemaRule, { 'app/utils/handleError.ts': helper, 'app/pages/a.vue': page('leaveForm.value?.reset(); handleError(error)') })).passed).toBe(false);
+  });
+
   it('accepts fields that show errors the app validated (Inertia useForm, Laravel 422)', async () => {
     const tpl = `<UForm :state="form" @submit="form.post('/chapters')"><UFormField label="Title" :error="form.errors.title"><UInput v-model="form.title" /></UFormField></UForm>`;
     expect((await runTemplate(uFormSchemaRule, tpl, "const form = useForm({ title: '' })")).passed).toBe(true);

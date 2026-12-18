@@ -3,7 +3,7 @@ import type { Rule, RuleResult } from '../../types/rule.js';
 import type { ParsedFile } from '../../types/context.js';
 import { calleeName, getScriptAst, walkAst } from '../../core/script.js';
 import { findElements, hasProp } from '../../core/template.js';
-import { isInertiaApp, isServerShell, pass, projectViolation, result, rootComponentPath } from '../helpers.js';
+import { isInertiaApp, isServerShell, isTauriApp, notApplicable, pass, projectViolation, result, rootComponentPath } from '../helpers.js';
 
 const ID = 'FOUNDATION_006';
 
@@ -40,6 +40,7 @@ export const metadataConfiguredRule: Rule = {
   weight: 8,
   description: 'Pages need a title/description via useHead, useSeoMeta, nuxt.config app.head, or an index.html <title>.',
   check: (ctx: AuditContext): RuleResult => {
+    if (isTauriApp(ctx)) return notApplicable(ID);
     const usesHead = [...ctx.vueFiles, ...ctx.tsFiles].some((f) =>
       f.scripts.some((b) => /\buse(Head|SeoMeta|ServerSeoMeta|ServerHead)\s*\(/.test(b.content))
     );

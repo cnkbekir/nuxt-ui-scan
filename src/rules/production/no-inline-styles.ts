@@ -24,7 +24,7 @@ function onlyThemeTokens(value: string): boolean {
  */
 const NO_UTILITY_PROPS = new Set([
   'animation-delay', 'grid-area', 'grid-template-areas', 'content-visibility', 'contain-intrinsic-size',
-  'view-transition-name', 'anchor-name', 'position-anchor',
+  'view-transition-name', 'anchor-name', 'position-anchor', 'zoom',
 ]);
 
 /**
