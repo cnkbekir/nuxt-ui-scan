@@ -1086,7 +1086,7 @@ Screen reader users commonly skim and navigate pages by jumping across heading l
 
 #### What it detects
 
-Checks `<h1>` through `<h6>` elements in document order within each Vue template and flags any heading whose level increases by more than one step over the preceding heading that can render at the same time (headings in other branches of the same v-if / v-else-if / v-else chain are not compared). Returns not applicable if no `<h1>`–`<h6>` tags exist.
+Checks `<h1>` through `<h6>` elements in document order within each Vue template and flags any heading whose level increases by more than one step over the preceding heading that can render at the same time (headings in other branches of the same v-if / v-else-if / v-else chain are not compared). A project component that renders its own heading (its first `<hN>`, matched by file name or Nuxt auto-import name) counts as that heading between two headings of the template when it fits the outline; it is never reported itself. Returns not applicable if no `<h1>`–`<h6>` tags exist.
 
 #### Flagged
 
