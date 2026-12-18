@@ -174,6 +174,8 @@ describe('FORMS_006 placeholder is not a label', () => {
     '<UFormField label="Name"><UInput v-model="q" placeholder="Ada" /></UFormField>',
     '<UInput v-model="q" placeholder="Search" aria-label="Search" />',
     '<UInput v-model="q" />',
+    // A date value that seeds the segments, not hint text (A11Y_003 reports the missing label).
+    '<UInputDate v-model="day" :placeholder="today" />',
   ])('passes: %s', async (tpl) => {
     expect((await runTemplate(placeholderNotLabelRule, tpl)).passed).toBe(true);
   });

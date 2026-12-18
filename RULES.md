@@ -750,7 +750,7 @@ In Nuxt UI v3 and v4, overlay components bind their visibility state through the
 
 #### What it detects
 
-Checks `<UModal>`, `<UDrawer>`, `<USlideover>`, `<UPopover>`, `<UDropdownMenu>`, `<UContextMenu>`, and `<UTooltip>` elements and flags any using bare v-model without an :open argument. Returns not applicable if none of those overlay components exist.
+Checks `<UModal>`, `<UDrawer>`, `<USlideover>`, `<UPopover>`, `<UDropdownMenu>`, `<UContextMenu>`, `<UTooltip>`, `<UCollapsible>`, `<USidebar>`, `<UDashboardSidebar>`, and `<UDashboardSearch>` elements and flags any using bare v-model without an :open argument. Returns not applicable if none of those overlay components exist.
 
 #### Flagged
 
