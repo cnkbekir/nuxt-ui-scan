@@ -321,7 +321,7 @@ Validating form inputs before submission prevents invalid data from reaching you
 
 #### What it detects
 
-Checks every `<UForm>` element in templates for a :schema or :validate prop. Exempts `<UForm>` elements using v-bind spread props, forms whose component maps server errors with setErrors() (e.g. Laravel 422 responses), forms that are never submitted (no @submit and no submit control such as type="submit", a bound :type or a plain `<button>` without @click; e.g. live settings panels), and returns not applicable if no `<UForm>` exists.
+Checks every `<UForm>` element in templates for a :schema or :validate prop. Exempts `<UForm>` elements using v-bind spread props, forms whose component maps server errors with setErrors() (e.g. Laravel 422 responses), forms with a `<UFormField :error="…">` bound to errors the app validated itself (Inertia useForm form.errors, VeeValidate), forms that are never submitted (no @submit and no submit control such as type="submit", a bound :type or a plain `<button>` without @click; e.g. live settings panels), and returns not applicable if no `<UForm>` exists.
 
 #### Flagged
 
@@ -363,7 +363,7 @@ Running validation without displaying the resulting errors leaves users confused
 
 #### What it detects
 
-Checks `<UForm>` elements with a schema or validate prop and flags those that neither handle @error nor contain at least one `<UFormField>`/`<UFormGroup>` with name, error, or v-bind spread props. Exempts `<UForm>` with v-bind spread props, and returns not applicable if no validated `<UForm>` exists.
+Checks `<UForm>` elements with a schema or validate prop and flags those that neither handle @error nor contain at least one `<UFormField>`/`<UFormGroup>` with name, error, or v-bind spread props. Exempts `<UForm>` with v-bind spread props and forms whose fields live in child components (a component in the form whose own template has such a `<UFormField>`, matched by file name or Nuxt auto-import name), and returns not applicable if no validated `<UForm>` exists.
 
 #### Flagged
 
