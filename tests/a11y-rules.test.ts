@@ -193,6 +193,27 @@ describe('A11Y_006 focus indicator not removed', () => {
   });
 });
 
+describe('A11Y_006 Nuxt UI :ui slots', () => {
+  it.each([
+    `<UModal v-model:open="open" :ui="{ content: 'sm:max-w-4xl border-0 ring-0 focus:outline-none' }" />`,
+    `<USlideover :ui="{ content: 'outline-none max-w-md' }" />`,
+    `<UCommandPalette :ui="{ viewport: 'outline-none', input: 'h-12' }" />`,
+    `<u-modal :ui="{ content: 'focus:outline-none' }" />`,
+  ])('passes slots Nuxt UI already styles with focus:outline-none: %s', async (tpl) => {
+    expect((await runTemplate(focusVisiblePresentRule, tpl)).passed).toBe(true);
+  });
+
+  it('still flags the same removal on a focusable slot', async () => {
+    expect((await runTemplate(focusVisiblePresentRule, `<UModal :ui="{ close: 'outline-none' }" />`)).passed).toBe(false);
+    expect((await runTemplate(focusVisiblePresentRule, `<UInput :ui="{ base: 'focus:outline-none' }" aria-label="q" />`)).passed).toBe(false);
+  });
+
+  it('passes a link that draws its indicator through group-has-focus-visible', async () => {
+    const tpl = '<article class="group"><NuxtLink to="/w" class="focus-visible:outline-none group-has-focus-visible:underline">W</NuxtLink></article>';
+    expect((await runTemplate(focusVisiblePresentRule, tpl)).passed).toBe(true);
+  });
+});
+
 describe('A11Y_006 CSS focus styles', () => {
   it('accepts a :focus-visible rule for the element class in <style> or a stylesheet', async () => {
     const sfcWithStyle = `<template><canvas class="globe outline-none" tabindex="0" /><button class="row outline-none">x</button></template>
@@ -347,6 +368,25 @@ describe('A11Y_007 clickable non-interactive elements', () => {
     '<div class="p-2" @click="touched = true"><USlider v-model="volume" aria-label="Volume" /></div>',
   ])('passes wrappers whose click comes from a real control inside: %s', async (tpl) => {
     expect((await runTemplate(keyboardNavAvailableRule, tpl)).passed).toBe(true);
+  });
+
+  it.each([
+    '<div class="task-bg" @click.self="closeModal"><NuxtPage /></div>',
+    '<div class="fixed inset-0 z-40 bg-black/50 md:hidden" @click="sidebarOpen = false" />',
+    '<li @click.capture="track(index)"><ProductCard :product="p" /></li>',
+    '<div role="option" :aria-selected="active" @click="pick(node)">{{ node.label }}</div>',
+  ])('passes mouse-only conveniences with a keyboard path elsewhere: %s', async (tpl) => {
+    expect((await runTemplate(keyboardNavAvailableRule, tpl)).passed).toBe(true);
+  });
+
+  it('still flags @click.capture on plain text, and .self / backdrop clicks that do more than dismiss', async () => {
+    expect((await runTemplate(keyboardNavAvailableRule, '<div @click.capture="open"><span>Row</span></div>')).passed).toBe(false);
+    expect((await runTemplate(keyboardNavAvailableRule, '<div role="navigation" @click.self="beginPathEdit"><span>/</span></div>')).passed).toBe(false);
+    expect((await runTemplate(keyboardNavAvailableRule, '<div class="fixed inset-0" @click="openPalette" />')).passed).toBe(false);
+    expect((await runTemplate(keyboardNavAvailableRule, '<div class="fixed inset-0" @click="if (err !== null) retry()" />')).passed).toBe(false);
+    expect((await runTemplate(keyboardNavAvailableRule, '<div @click.self="discloseSecret()"><span>x</span></div>')).passed).toBe(false);
+    expect((await runTemplate(keyboardNavAvailableRule, '<div @click.capture="openItem(item)"><UIcon name="i-lucide-file" /><span>{{ item.name }}</span></div>')).passed).toBe(false);
+    expect((await runTemplate(keyboardNavAvailableRule, '<div class="fixed inset-0" @click="handleCollapseSidebar" />')).passed).toBe(true);
   });
 
   it('flags a clickable card whose inner button has its own click', async () => {

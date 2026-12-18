@@ -44,6 +44,11 @@ export function nodeViolation(
   };
 }
 
+/** A server-rendered HTML shell of an Inertia app: a Laravel Blade view or a Rails ERB layout. */
+export function isServerShell(relativePath: string): boolean {
+  return relativePath.endsWith('.blade.php') || relativePath.endsWith('.html.erb');
+}
+
 /** Laravel/Rails + Inertia: the server routes requests and renders the HTML shell. */
 export function isInertiaApp(ctx: { packageJson?: Record<string, any> }): boolean {
   const deps = { ...(ctx.packageJson?.dependencies ?? {}), ...(ctx.packageJson?.devDependencies ?? {}) };
@@ -54,6 +59,12 @@ export function isInertiaApp(ctx: { packageJson?: Record<string, any> }): boolea
 export function isBrowserExtension(ctx: { packageJson?: Record<string, any> }): boolean {
   const deps = { ...(ctx.packageJson?.dependencies ?? {}), ...(ctx.packageJson?.devDependencies ?? {}) };
   return ['wxt', '@crxjs/vite-plugin', 'plasmo', 'vite-plugin-web-extension', '@samrum/vite-plugin-web-extension'].some((d) => deps[d]);
+}
+
+/** A desktop app shell (Tauri, Electron): the window has no address bar, so users cannot open an unknown URL. */
+export function isDesktopApp(ctx: { packageJson?: Record<string, any> }): boolean {
+  const deps = { ...(ctx.packageJson?.dependencies ?? {}), ...(ctx.packageJson?.devDependencies ?? {}) };
+  return ['@tauri-apps/api', 'electron'].some((d) => deps[d]);
 }
 
 export function projectViolation(filePath: string, evidence: string, fixSuggestion: string): RuleViolation {
@@ -74,7 +85,9 @@ export function rootComponentPath(files: ParsedFile[], fallback = 'app.vue'): st
 export function isNonProductionFile(relativePath: string): boolean {
   return (
     /(^|\/)(tests?|__tests__|e2e|cypress|playwright|scripts|cli|bin|\.storybook|stories)\//.test(relativePath) ||
-    /\.(test|spec|stories|story)\.[a-z]+$/.test(relativePath) ||
+    /\.(test|spec|stories|story|e2e)\.[a-z]+$/.test(relativePath) ||
+    // Standalone end-to-end scripts: `llama-e2e.mjs`, `checkout-e2e.ts`.
+    /-e2e\.[cm]?[jt]s$/.test(relativePath) ||
     /(^|\/)[^/]+\.config\.[a-z]+$/.test(relativePath)
   );
 }

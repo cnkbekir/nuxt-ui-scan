@@ -100,6 +100,13 @@ describe('FORMS_003 semantic input types', () => {
     expect((await runTemplate(inputTypesPresentRule, '<UInput v-model="state.password" inputmode="password" />')).passed).toBe(false);
   });
 
+  it('skips always-disabled or read-only display fields, except passwords', async () => {
+    expect((await runTemplate(inputTypesPresentRule, '<UInput :model-value="user?.email" disabled class="bg-muted" />')).passed).toBe(true);
+    expect((await runTemplate(inputTypesPresentRule, '<UInput v-model="state.email" readonly />')).passed).toBe(true);
+    expect((await runTemplate(inputTypesPresentRule, '<UInput v-model="state.email" :disabled="loading" />')).passed).toBe(false);
+    expect((await runTemplate(inputTypesPresentRule, '<UInput v-model="state.password" disabled />')).passed).toBe(false);
+  });
+
   it('flags email/password/url fields typed as text', async () => {
     const r = await runTemplate(
       inputTypesPresentRule,
@@ -162,6 +169,26 @@ describe('FORMS_005 forms can be submitted', () => {
       'components/Modal.vue': sfc('<UModal><Form /><template #footer><UButton form="location-form" type="submit" label="Save" /></template></UModal>'),
     });
     expect(r.passed).toBe(true);
+  });
+
+  it('matches a bound :form to a bound :id', async () => {
+    const tpl = '<UForm :id="formId" :state="st" @submit="save" /><UButton type="submit" :form="formId" label="Send" />';
+    expect((await runTemplate(submitButtonPresentRule, tpl)).passed).toBe(true);
+    const other = '<UForm :id="formId" :state="st" @submit="save" /><UButton type="submit" :form="otherId" label="Send" />';
+    expect((await runTemplate(submitButtonPresentRule, other)).passed).toBe(false);
+  });
+
+  it('passes a form with a template ref that a composable submits', async () => {
+    const files = {
+      'components/Step.vue': sfc('<UForm ref="formRef" :state="st" @submit="save" />', 'const formRef = ref()\ndefineExpose({ submit: () => formRef.value?.submit() })'),
+    };
+    expect((await run(submitButtonPresentRule, files)).passed).toBe(true);
+    const composable = {
+      'components/Step.vue': sfc('<UForm ref="formRef" :state="st" @submit="save" />'),
+      'composables/useStep.ts': 'export const next = (inputs) => inputs.form.value?.submit()',
+    };
+    expect((await run(submitButtonPresentRule, composable)).passed).toBe(true);
+    expect((await run(submitButtonPresentRule, { 'components/Step.vue': sfc('<UForm ref="formRef" :state="st" @submit="save" />') })).passed).toBe(false);
   });
 });
 

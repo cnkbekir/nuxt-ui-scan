@@ -79,6 +79,9 @@ export const inputTypesPresentRule: Rule = {
         inputs++;
         const hintType = detectInputTypeHint(el, ancestors);
         if (!hintType) continue;
+        // A field that is always disabled / read-only (the account email on a profile page) only displays a value:
+        // no keyboard or autofill. A password still needs masking.
+        if (hintType !== 'password' && (getStaticProp(el, 'disabled') !== undefined || getStaticProp(el, 'readonly') !== undefined)) continue;
 
         violations.push(
           elementViolation(

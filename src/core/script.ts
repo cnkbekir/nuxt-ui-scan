@@ -139,7 +139,7 @@ function isInstantAwait(arg: Node | null | undefined): boolean {
   ) return true;
   if (arg.type !== 'CallExpression') return false;
   const name = calleeName(arg) ?? '';
-  return /(^|\.)nextTick$|(^|\.)clipboard\.(writeText|write|copy)$|^copy$/.test(name);
+  return /(^|\.)nextTick$|(^|\.)clipboard\.(writeText|write|copy)$|^copy(ToClipboard|Text)?$/.test(name);
 }
 
 /**
@@ -206,3 +206,27 @@ function collectAsyncNames(file: ParsedFile, awaitingOnly: boolean): Set<string>
 export function scriptSource(file: ParsedFile): string {
   return file.scripts.map((b) => b.content).join('\n');
 }
+
+/**
+ * Imports that only run on a server: Node built-ins, ORMs and database drivers, server SDKs, the better-auth server
+ * (not `better-auth/vue` or `better-auth/client`), and `@nuxt/kit` (a Nuxt module runs in Node at build time).
+ * Imports from a `server/` folder or h3 are left out: universal code may share constants or types with the server.
+ */
+const SERVER_ONLY_IMPORT = [
+  /^node:/,
+  /^(drizzle-orm|@prisma\/client|pg|mysql2|mongoose|firebase-admin|nodemailer|ioredis|stripe)(\/|$)/,
+  /^better-auth(\/(adapters|api|plugins|node)(\/|$)|$)/,
+  /^@better-auth\/(?!client\b)[\w-]+(\/(?!client\b)[\w/-]*)?$/,
+  /^@aws-sdk\//,
+  // Build-time Node code: Nuxt modules.
+  /^(@nuxt\/kit|nuxt\/kit)$/,
+];
+
+/** Whether a script block imports a server-only module, so it cannot be client code. */
+export const importsServerOnly = memoize((block: ScriptBlock): boolean => {
+  const ast = getScriptAst(block);
+  if (!ast) return false;
+  return ast.program.body.some(
+    (s) => s.type === 'ImportDeclaration' && s.importKind !== 'type' && SERVER_ONLY_IMPORT.some((re) => re.test(s.source.value))
+  );
+});

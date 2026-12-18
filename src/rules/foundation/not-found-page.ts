@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult } from '../../types/rule.js';
-import { isInertiaApp, notApplicable, pass, projectViolation, result } from '../helpers.js';
+import { isDesktopApp, isInertiaApp, notApplicable, pass, projectViolation, result } from '../helpers.js';
 import { findErrorPage } from './error-boundary.js';
 
 const ID = 'FOUNDATION_005';
@@ -31,6 +31,8 @@ export const notFoundPageRule: Rule = {
   check: (ctx: AuditContext): RuleResult => {
     // Unknown URLs never reach the client router: the server (Laravel, Rails) answers them.
     if (!ctx.isNuxt && isInertiaApp(ctx)) return notApplicable(ID);
+    // A Tauri / Electron window has no address bar: an unknown route is a bug in the app's own links, not a user's URL.
+    if (isDesktopApp(ctx)) return notApplicable(ID);
     // No client router (a widget, a browser-extension popup): unknown URLs are the server's to answer.
     if (!ctx.isNuxt && !hasClientRouter(ctx)) return notApplicable(ID);
     const catchAllPage = ctx.vueFiles.some((f) => /(^|\/)pages\/(.*\/)?\[\.\.\.[^\]]*\]\.vue$/.test(f.relativePath));
