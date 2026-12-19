@@ -1,7 +1,7 @@
 import type { Node } from '@babel/types';
 import type { ElementNode } from '../core/template.js';
 import { elementLine, normalizeTag, startTagSource } from '../core/template.js';
-import { nodeSource } from '../core/script.js';
+import { getScriptAst, nodeSource, walkAst } from '../core/script.js';
 import type { ParsedFile, ScriptBlock } from '../types/context.js';
 import type { Confidence, RuleResult, RuleViolation } from '../types/rule.js';
 
@@ -61,16 +61,40 @@ export function isBrowserExtension(ctx: { packageJson?: Record<string, any> }): 
   return ['wxt', '@crxjs/vite-plugin', 'plasmo', 'vite-plugin-web-extension', '@samrum/vite-plugin-web-extension'].some((d) => deps[d]);
 }
 
+type DesktopCtx = { packageJson?: Record<string, any>; isNuxt?: boolean; tsFiles?: ParsedFile[] };
+
+/**
+ * A Nuxt app that keeps server-side rendering on is also served on the web: Tauri and Electron load a
+ * static client build (top-level `ssr: false`), so a desktop dependency next to SSR means a hybrid web + desktop app.
+ * `routeRules: { '/x': { ssr: false } }` turns SSR off for some routes only and does not count.
+ */
+function servesWebToo(ctx: DesktopCtx): boolean {
+  if (!ctx.isNuxt || !ctx.tsFiles) return false;
+  const config = ctx.tsFiles.find((f) => /^nuxt\.config\.(ts|js|mjs|cjs|mts)$/i.test(f.relativePath));
+  if (!config) return false;
+  let spa = false;
+  for (const block of config.scripts) {
+    const ast = getScriptAst(block);
+    if (!ast) return false;
+    walkAst(ast, (node, ancestors) => {
+      if (node.type !== 'ObjectProperty' || ancestors.some((a) => a.type === 'ObjectProperty')) return;
+      const key = node.key.type === 'Identifier' ? node.key.name : node.key.type === 'StringLiteral' ? node.key.value : '';
+      if (key === 'ssr' && node.value.type === 'BooleanLiteral' && !node.value.value) spa = true;
+    });
+  }
+  return !spa;
+}
+
 /** A desktop app shell (any @tauri-apps/* package, Electron): the window has no address bar, so users cannot open an unknown URL. */
-export function isDesktopApp(ctx: { packageJson?: Record<string, any> }): boolean {
+export function isDesktopApp(ctx: DesktopCtx): boolean {
   const deps = { ...(ctx.packageJson?.dependencies ?? {}), ...(ctx.packageJson?.devDependencies ?? {}) };
-  return Object.keys(deps).some((d) => d.startsWith('@tauri-apps/') || d === 'electron');
+  return Object.keys(deps).some((d) => d.startsWith('@tauri-apps/') || d === 'electron') && !servesWebToo(ctx);
 }
 
 /** A Tauri app: the native window title comes from tauri.conf.json, and there is no search engine to describe pages to. */
-export function isTauriApp(ctx: { packageJson?: Record<string, any> }): boolean {
+export function isTauriApp(ctx: DesktopCtx): boolean {
   const deps = { ...(ctx.packageJson?.dependencies ?? {}), ...(ctx.packageJson?.devDependencies ?? {}) };
-  return Object.keys(deps).some((d) => d.startsWith('@tauri-apps/'));
+  return Object.keys(deps).some((d) => d.startsWith('@tauri-apps/')) && !servesWebToo(ctx);
 }
 
 export function projectViolation(filePath: string, evidence: string, fixSuggestion: string): RuleViolation {
