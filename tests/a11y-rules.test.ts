@@ -7,7 +7,7 @@ import { skipLinkPresentRule } from '../src/rules/a11y/skip-link-present.js';
 import { focusVisiblePresentRule } from '../src/rules/a11y/focus-visible-present.js';
 import { keyboardNavAvailableRule } from '../src/rules/a11y/keyboard-nav-available.js';
 import { overlayAccessibleTitleRule } from '../src/rules/a11y/overlay-accessible-title.js';
-import { run, runTemplate } from './helpers.js';
+import { run, runTemplate, sfc } from './helpers.js';
 
 describe('A11Y_001 icon-only buttons', () => {
   it('flags icon-only UButton without a name', async () => {
@@ -45,6 +45,10 @@ describe('A11Y_001 icon-only buttons', () => {
 });
 
 describe('A11Y_002 image alt', () => {
+  it('still flags an image that labels a link inside an aria-hidden wrapper', async () => {
+    expect((await runTemplate(imageAltPresentRule, '<div aria-hidden="true"><a href="/"><img src="/logo.png"></a></div>')).passed).toBe(false);
+  });
+
   it('flags img and NuxtImg without alt', async () => {
     const r = await runTemplate(imageAltPresentRule, '<img src="/a.png"><NuxtImg src="/b.png" />');
     expect(r.violations).toHaveLength(2);
@@ -55,6 +59,7 @@ describe('A11Y_002 image alt', () => {
     '<img :src="src" :alt="title">',
     '<img src="/a.png" role="presentation">',
     '<img src="/a.png" aria-hidden="true">',
+    '<div aria-hidden="true" class="reflection"><div><img :src="item.image"></div></div>',
     '<UAvatar text="AB" />',
     '<UAvatar src="/u.png" alt="Ada" />',
   ])('passes: %s', async (tpl) => {
@@ -103,6 +108,14 @@ describe('A11Y_003 form control labels', () => {
   });
 });
 
+describe('A11Y_003 date and time inputs', () => {
+  it('flags an unlabeled UInputDate / UInputTime and passes one in a labeled UFormField', async () => {
+    expect((await runTemplate(formFieldLabelingRule, '<UInputDate v-model="day" />')).passed).toBe(false);
+    expect((await runTemplate(formFieldLabelingRule, '<UInputTime v-model="at" />')).passed).toBe(false);
+    expect((await runTemplate(formFieldLabelingRule, '<UFormField label="Start"><UInputDate v-model="day" /></UFormField>')).passed).toBe(true);
+  });
+});
+
 describe('A11Y_003 controls hidden from assistive tech', () => {
   it('skips a visual-only control with aria-hidden and tabindex="-1", not one that stays focusable', async () => {
     const hidden = '<button @click="t = !t"><USwitch :model-value="t" tabindex="-1" aria-hidden="true" class="pointer-events-none" /><span>Include stats</span></button>';
@@ -145,6 +158,17 @@ describe('A11Y_004 heading hierarchy', () => {
     expect((await runTemplate(headingHierarchyRule, '<h1>A</h1><h2>B</h2><h3>C</h3><h2>D</h2>')).passed).toBe(true);
     expect((await runTemplate(headingHierarchyRule, '<div />')).notApplicable).toBe(true);
   });
+
+  it('counts the heading a project component renders between two headings, without reporting it', async () => {
+    const band = sfc('<section><h2 class="text-2xl">{{ heading }}</h2><slot /></section>');
+    const page = sfc('<h1>Loyalty</h1><PageSectionBand :heading="t(\'how.title\')"><h3>Earn points</h3></PageSectionBand>');
+    expect((await run(headingHierarchyRule, { 'app/components/PageSectionBand.vue': band, 'app/pages/loyalty.vue': page })).passed).toBe(true);
+    // A component heading that does not fit (an <h4> right after the page's <h1>) neither fills the gap nor is reported.
+    const deep = sfc('<h4>{{ title }}</h4>');
+    const parent = sfc('<h1>Page</h1><FeatureTile title="x" /><h3>Next</h3>');
+    const r = await run(headingHierarchyRule, { 'app/components/FeatureTile.vue': deep, 'app/pages/index.vue': parent });
+    expect(r.violations.map((v) => v.evidence)).toEqual(['<h3>']);
+  });
 });
 
 describe('A11Y_005 skip link (suggestion)', () => {
@@ -181,6 +205,27 @@ describe('A11Y_006 focus indicator not removed', () => {
     '<div class="focus-within:ring-2"><input class="outline-none" aria-label="x"></div>',
     '<button class="rounded">x</button>',
   ])('passes: %s', async (tpl) => {
+    expect((await runTemplate(focusVisiblePresentRule, tpl)).passed).toBe(true);
+  });
+});
+
+describe('A11Y_006 Nuxt UI :ui slots', () => {
+  it.each([
+    `<UModal v-model:open="open" :ui="{ content: 'sm:max-w-4xl border-0 ring-0 focus:outline-none' }" />`,
+    `<USlideover :ui="{ content: 'outline-none max-w-md' }" />`,
+    `<UCommandPalette :ui="{ viewport: 'outline-none', input: 'h-12' }" />`,
+    `<u-modal :ui="{ content: 'focus:outline-none' }" />`,
+  ])('passes slots Nuxt UI already styles with focus:outline-none: %s', async (tpl) => {
+    expect((await runTemplate(focusVisiblePresentRule, tpl)).passed).toBe(true);
+  });
+
+  it('still flags the same removal on a focusable slot', async () => {
+    expect((await runTemplate(focusVisiblePresentRule, `<UModal :ui="{ close: 'outline-none' }" />`)).passed).toBe(false);
+    expect((await runTemplate(focusVisiblePresentRule, `<UInput :ui="{ base: 'focus:outline-none' }" aria-label="q" />`)).passed).toBe(false);
+  });
+
+  it('passes a link that draws its indicator through group-has-focus-visible', async () => {
+    const tpl = '<article class="group"><NuxtLink to="/w" class="focus-visible:outline-none group-has-focus-visible:underline">W</NuxtLink></article>';
     expect((await runTemplate(focusVisiblePresentRule, tpl)).passed).toBe(true);
   });
 });
@@ -335,8 +380,37 @@ describe('A11Y_007 clickable non-interactive elements', () => {
   it.each([
     '<span class="contents" @click="open = true"><slot /></span>',
     '<article @click="open"><NuxtLink :to="url">Product</NuxtLink></article>',
+    '<div @click="focusEditor"><UEditor v-model="content" /></div>',
+    '<div class="p-2" @click="touched = true"><USlider v-model="volume" aria-label="Volume" /></div>',
   ])('passes wrappers whose click comes from a real control inside: %s', async (tpl) => {
     expect((await runTemplate(keyboardNavAvailableRule, tpl)).passed).toBe(true);
+  });
+
+  it.each([
+    '<div class="task-bg" @click.self="closeModal"><NuxtPage /></div>',
+    '<div class="fixed inset-0 z-40 bg-black/50 md:hidden" @click="sidebarOpen = false" />',
+    '<li @click.capture="track(index)"><ProductCard :product="p" /></li>',
+    '<div role="option" :aria-selected="active" @click="pick(node)">{{ node.label }}</div>',
+    '<UPopover><UButton icon="i-share" aria-label="Share" /><template #content="{ close }"><span class="p-2 block" @click="close">Not available</span></template></UPopover>',
+  ])('passes mouse-only conveniences with a keyboard path elsewhere: %s', async (tpl) => {
+    expect((await runTemplate(keyboardNavAvailableRule, tpl)).passed).toBe(true);
+  });
+
+  it('still flags @click.capture on plain text, and .self / backdrop clicks that do more than dismiss', async () => {
+    expect((await runTemplate(keyboardNavAvailableRule, '<div @click.capture="open"><span>Row</span></div>')).passed).toBe(false);
+    expect((await runTemplate(keyboardNavAvailableRule, '<div role="navigation" @click.self="beginPathEdit"><span>/</span></div>')).passed).toBe(false);
+    expect((await runTemplate(keyboardNavAvailableRule, '<div class="fixed inset-0" @click="openPalette" />')).passed).toBe(false);
+    expect((await runTemplate(keyboardNavAvailableRule, '<div class="fixed inset-0" @click="if (err !== null) retry()" />')).passed).toBe(false);
+    expect((await runTemplate(keyboardNavAvailableRule, '<div @click.self="discloseSecret()"><span>x</span></div>')).passed).toBe(false);
+    expect((await runTemplate(keyboardNavAvailableRule, '<UPopover><template #content><span @click="selectPlan(p)">Pro</span></template></UPopover>')).passed).toBe(false);
+    for (const handler of ['() => { close(); openEditProfile = true }', 'clear()', 'closeAndDelete(item)', 'closeAndDelete()', 'analyticsEnabled = false']) {
+      const tpl = `<UPopover><template #content="{ close }"><div @click="${handler}">Edit</div></template></UPopover>`;
+      expect((await runTemplate(keyboardNavAvailableRule, tpl)).passed, handler).toBe(false);
+    }
+    const locked = '<UModal :dismissible="false" title="Confirm"><template #body="{ close }"><span @click="close()">Close</span></template></UModal>';
+    expect((await runTemplate(keyboardNavAvailableRule, locked)).passed).toBe(false);
+    expect((await runTemplate(keyboardNavAvailableRule, '<div @click.capture="openItem(item)"><UIcon name="i-lucide-file" /><span>{{ item.name }}</span></div>')).passed).toBe(false);
+    expect((await runTemplate(keyboardNavAvailableRule, '<div class="fixed inset-0" @click="handleCollapseSidebar" />')).passed).toBe(true);
   });
 
   it('flags a clickable card whose inner button has its own click', async () => {
@@ -376,5 +450,9 @@ describe('A11Y_008 overlay accessible title', () => {
     expect((await runTemplate(overlayAccessibleTitleRule, '<UModal v-model:open="open"><template #header><h3>Edit</h3></template></UModal>')).passed).toBe(true);
     expect((await runTemplate(overlayAccessibleTitleRule, '<UModal v-model:open="open"><template #content><UCard /></template></UModal>')).passed).toBe(true);
     expect((await runTemplate(overlayAccessibleTitleRule, '<USlideover v-model:open="open" aria-label="Filters" />')).passed).toBe(true);
+    const visuallyHidden = '<UModal v-model:open="open"><template #body><VisuallyHidden><DialogTitle>Loading</DialogTitle></VisuallyHidden><USpinner /></template></UModal>';
+    expect((await runTemplate(overlayAccessibleTitleRule, visuallyHidden)).passed).toBe(true);
+    const nested = '<UModal v-model:open="a"><template #body><UModal v-model:open="b"><template #body><DialogTitle>Inner</DialogTitle></template></UModal></template></UModal>';
+    expect((await runTemplate(overlayAccessibleTitleRule, nested)).violations).toHaveLength(1);
   });
 });

@@ -1,14 +1,26 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import type { Node } from '@babel/types';
-import { findCalls } from '../../core/script.js';
+import { findCalls, importsServerOnly } from '../../core/script.js';
 import { isNonProductionFile, nodeViolation, result } from '../helpers.js';
 
 const ID = 'PRODUCTION_001';
 const DEBUG_CALLS = new Set(['console.log', 'console.debug', 'console.trace', 'console.dir', 'console.table']);
-/** Nitro server code: stdout is the platform's log drain, so console.log is a log line, not debug output. */
-const NITRO_SERVER = /^server\//;
+/**
+ * Nitro server code: stdout is the platform's log drain, so console.log is a log line, not debug output. Covers the
+ * app's server/, a layer's server/ and a local module's runtime/server/ (added with addServerHandler/addServerImportsDir).
+ */
+const NITRO_SERVER = /^(?:layers\/[\w.-]+\/)?server\/|^modules\/[\w.-]+\/(?:src\/)?runtime\/server\//;
 const SERVER_LOG_CALLS = new Set(['console.log']);
+
+/**
+ * Code whose console output goes to a server or build log: Nitro routes, and .ts/.js modules that import server-only
+ * or build-time packages (a better-auth server config, a Nuxt module built on @nuxt/kit).
+ */
+function runsInNode(relativePath: string, block: Parameters<typeof importsServerOnly>[0], isNuxt: boolean): boolean {
+  if (isNuxt && NITRO_SERVER.test(relativePath)) return true;
+  return !relativePath.endsWith('.vue') && importsServerOnly(block);
+}
 /**
  * A logging helper (log, logDebug, logTrace, createLogger) is the app's intended console sink. Case-sensitive and
  * level names only: login(), logout() or an analytics logEvent() are not loggers.
@@ -57,7 +69,7 @@ export const noConsoleLogsRule: Rule = {
   check: (ctx: AuditContext): RuleResult => {
     const files = [...ctx.vueFiles, ...ctx.tsFiles].filter((f) => !isNonProductionFile(f.relativePath));
     const violations: RuleViolation[] = findCalls(files, (name) => DEBUG_CALLS.has(name))
-      .filter(({ file, name }) => !(ctx.isNuxt && NITRO_SERVER.test(file.relativePath) && SERVER_LOG_CALLS.has(name)))
+      .filter(({ file, block, name }) => !(SERVER_LOG_CALLS.has(name) && runsInNode(file.relativePath, block, ctx.isNuxt)))
       .filter(({ ancestors }) => !inLoggingHelper(enclosingFunctionNames(ancestors)))
       .map(({ file, block, call, name }) =>
       nodeViolation(file, block, call, `Remove ${name}() or use a logger / console.warn for intentional output.`)

@@ -59,6 +59,7 @@ describe('STATES_002 fetch errors handled', () => {
     ['<div v-if="data?.id">{{ data.id }}</div><UError v-else :error="{ statusCode: 404 }" />', "const { data } = await useFetch('/api/chat')"],
     ['<p>{{ faq }}</p>', "const { data: faq } = await useAsyncData('faq', async () => { return await queryCollection('faq').first() as Faq })"],
     ['<p>{{ posts }}</p>', "const { data: posts } = await useAsyncData('p', () => queryContent('blog').find())"],
+    ['<p>{{ data }}</p>', "const { data } = await useAsyncData('i', async () => { const [a, b] = await Promise.all([queryCollection(c).select('title').all(), en ? [] : queryCollection('docs_en').all()]); return { a, b } })"],
     ['<p>{{ shas }}</p>', "const { data: shas } = useAsyncData('s', () => $fetch('/api/heads').catch(() => null))"],
     ['<p>{{ data }}</p>', "const { data } = await useAsyncData('t', async () => { try { return await $fetch('/api/t') } catch { return [] } })"],
   ])('treats handled or non-failing fetches as fine: %s', async (tpl, script) => {
@@ -68,6 +69,7 @@ describe('STATES_002 fetch errors handled', () => {
   it.each([
     "const { data } = await useAsyncData('u', () => api.getUsers())",
     "const { data } = await useAsyncData('u', () => UserRepo.all())",
+    "const { data } = await useAsyncData('u', async () => { const [a, b] = await Promise.all([queryCollection('docs').all(), $fetch('/api/stars')]); return { a, b } })",
     "const { data } = await useAsyncData('u', async () => { const page = await queryCollection('docs').first(); return await $fetch('/api/x', { query: page }) })",
     "const { data } = await useAsyncData('u', async () => { try { JSON.parse(raw) } catch {} return await $fetch('/api/users') })",
     "const { data } = await useAsyncData('u', async () => { try { return await $fetch('/api/users') } catch (e) { throw e } })",
@@ -137,6 +139,22 @@ describe('STATES_003 empty state for lists (suggestion)', () => {
     expect((await runTemplate(emptyStatePresentRule, '<li v-for="item in items" :key="item">{{ item }}</li>', 'const items = ["a", "b"]')).notApplicable).toBe(true);
   });
 
+  it('treats imported SCREAMING_CASE constants and range() counts as fixed', async () => {
+    for (const tpl of [
+      '<li v-for="n in NAVIGATION_ITEMS" :key="n.to">{{ n.label }}</li>',
+      '<li v-for="i in range(0, 3)" :key="i" />',
+      '<li v-for="i in range(0, MAX_STARS).map((n) => n)" :key="i" />',
+    ]) {
+      expect((await runTemplate(emptyStatePresentRule, tpl, "import { NAVIGATION_ITEMS } from '~/constants'")).notApplicable, tpl).toBe(true);
+    }
+    for (const tpl of ['<li v-for="p in fetchPage(1)" :key="p.id" />', '<li v-for="p in Products" :key="p.id" />']) {
+      expect((await runTemplate(emptyStatePresentRule, tpl)).passed, tpl).toBe(false);
+    }
+    expect((await runTemplate(emptyStatePresentRule, '<li v-for="i in range(1, 10).filter(isOpen)" :key="i" />')).passed).toBe(false);
+    const local = "const { data: USERS } = await useFetch('/api/users')";
+    expect((await runTemplate(emptyStatePresentRule, '<li v-for="u in USERS" :key="u.id" />', local)).passed).toBe(false);
+  });
+
   it('passes when guarded by v-if/v-else and suggests otherwise', async () => {
     expect((await runTemplate(emptyStatePresentRule, '<ul><li v-for="u in users" :key="u.id" v-if="users.length">{{ u.name }}</li><UEmpty v-else /></ul>')).passed).toBe(true);
     expect((await runTemplate(emptyStatePresentRule, '<ul><li v-for="u in users" :key="u.id">{{ u.name }}</li></ul>')).passed).toBe(false);
@@ -186,6 +204,15 @@ describe('STATES_004 async buttons show pending state', () => {
     expect((await runTemplate(pendingUiFeedbackRule, form, 'async function saveOrder() { await api() }')).passed).toBe(false);
   });
 
+  it('accepts :aria-busy and a sending flag, and treats a copyToClipboard helper as instant', async () => {
+    const busy = `<UButton :aria-busy="sending" :aria-disabled="locked" @click="resend">Resend</UButton>`;
+    expect((await runTemplate(pendingUiFeedbackRule, busy, 'async function resend() { await api() }')).passed).toBe(true);
+    const icon = `<UButton :ui="{ leadingIcon: sending ? 'animate-spin' : '' }" @click="resend">Resend</UButton>`;
+    expect((await runTemplate(pendingUiFeedbackRule, icon, 'async function resend() { await api() }')).passed).toBe(true);
+    const copy = 'async function handleCopy() { const ok = await copyToClipboard(key.value); if (ok) copied.value = true }';
+    expect((await runTemplate(pendingUiFeedbackRule, '<UButton @click="handleCopy">Copy</UButton>', copy)).notApplicable).toBe(true);
+  });
+
   it('ignores async handlers that never await (they resolve in the same tick)', async () => {
     const r = await runTemplate(
       pendingUiFeedbackRule,
@@ -200,13 +227,19 @@ describe('STATES_004 async buttons show pending state', () => {
     'async function go() { const modal = overlay.create(Confirm).open(); const ok = await modal.result; if (ok) done.value = true }',
     'async function go() { await clipboard.copy(url); copied.value = true }',
     'async function go() { await navigator.clipboard.writeText(url) }',
-  ])('ignores handlers that only await a tick, an overlay answer or the clipboard: %s', async (script) => {
+    'async function go() { if (!user.value) { await navigateTo("/login"); return } const r = await createModal.open({ mode: "create" }).result }',
+    'async function go() { await router.push({ name: "repo" }) }',
+    'async function go() { const transition = document.startViewTransition(swap); await transition.finished }',
+  ])('ignores handlers that only await a tick, an overlay answer, the clipboard, a route change or a view transition: %s', async (script) => {
     expect((await runTemplate(pendingUiFeedbackRule, '<UButton @click="go">Go</UButton>', script)).notApplicable).toBe(true);
   });
 
   it.each([
     'async function go() { await job.result }',
     'async function go() { await storage.copy(src, dst) }',
+    'async function go() { await navigateTo("/done"); await api.save() }',
+    'async function go() { await upload.finished }',
+    'async function go() { await api.confirmPayment(orderId).result }',
   ])('still flags awaits that only look instant: %s', async (script) => {
     expect((await runTemplate(pendingUiFeedbackRule, '<UButton @click="go">Go</UButton>', script)).passed).toBe(false);
   });

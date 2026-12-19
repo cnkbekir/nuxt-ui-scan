@@ -3,7 +3,7 @@ import type { Rule, RuleResult } from '../../types/rule.js';
 import type { ParsedFile } from '../../types/context.js';
 import { calleeName, getScriptAst, walkAst } from '../../core/script.js';
 import { findElements, hasProp } from '../../core/template.js';
-import { isInertiaApp, pass, projectViolation, result, rootComponentPath } from '../helpers.js';
+import { isInertiaApp, isServerShell, isTauriApp, notApplicable, pass, projectViolation, result, rootComponentPath } from '../helpers.js';
 
 const ID = 'FOUNDATION_006';
 
@@ -40,6 +40,7 @@ export const metadataConfiguredRule: Rule = {
   weight: 8,
   description: 'Pages need a title/description via useHead, useSeoMeta, nuxt.config app.head, or an index.html <title>.',
   check: (ctx: AuditContext): RuleResult => {
+    if (isTauriApp(ctx)) return notApplicable(ID);
     const usesHead = [...ctx.vueFiles, ...ctx.tsFiles].some((f) =>
       f.scripts.some((b) => /\buse(Head|SeoMeta|ServerSeoMeta|ServerHead)\s*\(/.test(b.content))
     );
@@ -47,10 +48,17 @@ export const metadataConfiguredRule: Rule = {
 
     const nuxtConfig = ctx.tsFiles.find((f) => /^nuxt\.config\./.test(f.relativePath));
     if (nuxtConfig && /head\s*:\s*\{[\s\S]*?title\s*:/.test(nuxtConfig.content)) return pass(ID);
+    // Nuxt SEO (nuxt-seo-utils) builds the default title and description from `site: { name, description }`.
+    if (
+      nuxtConfig &&
+      /['"](@nuxtjs\/seo|@nuxtseo\/module|nuxt-seo-utils)['"]/.test(nuxtConfig.content) &&
+      /\bsite\s*:\s*\{[^{}]*\bname\s*:/.test(nuxtConfig.content)
+    ) return pass(ID);
 
-    // index.html, other Vite page entries, or a Blade layout (Laravel + Inertia).
-    const shells = ctx.files.filter((f) => f.kind === 'html' || f.relativePath.endsWith('.blade.php'));
-    if (shells.some((f) => /<title\b[^>]*>\s*[^<\s][^<]*<\/title>/i.test(f.content))) return pass(ID, 'medium');
+    // index.html, other Vite page entries, or a Blade / ERB layout (Laravel or Rails + Inertia).
+    const shells = ctx.files.filter((f) => f.kind === 'html' || isServerShell(f.relativePath));
+    // A literal title, or an ERB / Blade expression (`<title><%= content_for(:title) || "App" %></title>`).
+    if (shells.some((f) => /<title\b[^>]*>\s*(?:[^<\s]|<%|\{\{)[\s\S]*?<\/title>/i.test(f.content))) return pass(ID, 'medium');
 
     if (isInertiaApp(ctx)) {
       if (ctx.vueFiles.some(inertiaHeadWithTitle) || ctx.tsFiles.some(inertiaAppTitle)) return pass(ID);

@@ -19,7 +19,16 @@ function onlyThemeTokens(value: string): boolean {
 }
 
 /**
- * Custom properties (--x: …) and declarations whose colors all come from theme tokens
+ * Layout and rendering properties that have no Tailwind utility and never carry a color, so a class would only be
+ * the same declaration in brackets (`[animation-delay:0.2s]`).
+ */
+const NO_UTILITY_PROPS = new Set([
+  'animation-delay', 'grid-area', 'grid-template-areas', 'content-visibility', 'contain-intrinsic-size',
+  'view-transition-name', 'anchor-name', 'position-anchor', 'zoom',
+]);
+
+/**
+ * Custom properties (--x: …), declarations without a utility class (NO_UTILITY_PROPS) and declarations whose colors all come from theme tokens
  * (e.g. a radial-gradient over var(--ui-primary)) keep dark mode and theming intact.
  */
 function isThemeSafe(style: string): boolean {
@@ -31,7 +40,8 @@ function isThemeSafe(style: string): boolean {
     declarations.length > 0 &&
     declarations.every((d) => {
       if (d.startsWith('--')) return true;
-      const [, value = ''] = d.split(/:(.*)/s);
+      const [prop = '', value = ''] = d.split(/:(.*)/s);
+      if (NO_UTILITY_PROPS.has(prop.trim().toLowerCase())) return true;
       return /var\(--/.test(value) && onlyThemeTokens(value);
     })
   );

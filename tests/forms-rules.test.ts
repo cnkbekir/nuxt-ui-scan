@@ -29,6 +29,30 @@ describe('FORMS_001 UForm validation', () => {
     expect(r.passed).toBe(true);
   });
 
+  it('accepts a form whose ref goes to a shared helper that calls setErrors()', async () => {
+    const helper = 'export function handleError(error, form) { form?.value?.setErrors(toIssues(error)) }';
+    const page = (call: string) =>
+      sfc(`<UForm ref="leaveForm" :state="state" @submit="onLeave">${FIELD}<UButton type="submit">Leave</UButton></UForm>`, `async function onLeave() { const { error } = await api(); ${call} }`);
+    for (const call of ['if (error) return handleError(error, leaveForm)', 'handleError(leaveForm.value)']) {
+      expect((await run(uFormSchemaRule, { 'app/utils/handleError.ts': helper, 'app/pages/a.vue': page(call) })).passed, call).toBe(true);
+    }
+    // The helper must exist, and the ref must be passed, not just mentioned.
+    expect((await run(uFormSchemaRule, { 'app/pages/a.vue': page('handleError(error, leaveForm)') })).passed).toBe(false);
+    expect((await run(uFormSchemaRule, { 'app/utils/handleError.ts': helper, 'app/pages/a.vue': page('leaveForm.value?.reset(); handleError(error)') })).passed).toBe(false);
+    for (const call of ['if (leaveForm.value) { leaveForm.value.clear() }', 'function keep(leaveForm) {}']) {
+      expect((await run(uFormSchemaRule, { 'app/utils/handleError.ts': helper, 'app/pages/a.vue': page(call) })).passed, call).toBe(false);
+    }
+    const dollar = sfc('<UForm ref="$form" :state="s" @submit="go"><UButton type="submit">Go</UButton></UForm>', 'function go() { handleError(e, $form) }');
+    expect((await run(uFormSchemaRule, { 'app/utils/handleError.ts': helper, 'app/pages/a.vue': dollar })).passed).toBe(true);
+  });
+
+  it('accepts fields that show errors the app validated (Inertia useForm, Laravel 422)', async () => {
+    const tpl = `<UForm :state="form" @submit="form.post('/chapters')"><UFormField label="Title" :error="form.errors.title"><UInput v-model="form.title" /></UFormField></UForm>`;
+    expect((await runTemplate(uFormSchemaRule, tpl, "const form = useForm({ title: '' })")).passed).toBe(true);
+    const staticError = `<UForm :state="s" @submit="go"><UFormField label="Title" error="Required"><UInput v-model="s.t" /></UFormField></UForm>`;
+    expect((await runTemplate(uFormSchemaRule, staticError)).passed).toBe(false);
+  });
+
   it('skips forms that are never submitted (live settings containers)', async () => {
     const r = await runTemplate(uFormSchemaRule, `<UForm :state="settings">${FIELD}<button @click="reset">Reset</button></UForm>`);
     expect(r.passed).toBe(true);
@@ -60,6 +84,19 @@ describe('FORMS_002 validation errors displayed', () => {
   ])('passes: %s', async (tpl) => {
     const r = await runTemplate(formErrorHandlingRule, tpl);
     expect(r.passed).toBe(true);
+  });
+
+  it('finds named fields in child components (file name or Nuxt path name)', async () => {
+    const field = sfc('<UFormGroup label="Title" name="title"><UInput v-model="state.title" /></UFormGroup>');
+    const files = {
+      'app/components/Templates/TemplatesFormText.vue': field,
+      'app/components/connect/CompanyInfoTab.vue': field,
+      'app/components/Templates/CreateForm.vue': sfc('<UForm :schema="s" :state="st"><TemplatesFormText v-model="st" /></UForm>'),
+      'app/components/connect/Step.vue': sfc('<UForm :schema="s" :state="st"><LazyConnectCompanyInfoTab /></UForm>'),
+    };
+    expect((await run(formErrorHandlingRule, files)).passed).toBe(true);
+    const unnamed = { ...files, 'app/components/connect/CompanyInfoTab.vue': sfc('<UFormField label="Name"><UInput /></UFormField>') };
+    expect((await run(formErrorHandlingRule, unnamed)).violations).toHaveLength(1);
   });
 });
 
@@ -98,6 +135,13 @@ describe('FORMS_003 semantic input types', () => {
   it('accepts inputmode matching the detected type (except password)', async () => {
     expect((await runTemplate(inputTypesPresentRule, '<UInput v-model="state.email" inputmode="email" autocomplete="email" />')).passed).toBe(true);
     expect((await runTemplate(inputTypesPresentRule, '<UInput v-model="state.password" inputmode="password" />')).passed).toBe(false);
+  });
+
+  it('skips always-disabled or read-only display fields, except passwords', async () => {
+    expect((await runTemplate(inputTypesPresentRule, '<UInput :model-value="user?.email" disabled class="bg-muted" />')).passed).toBe(true);
+    expect((await runTemplate(inputTypesPresentRule, '<UInput v-model="state.email" readonly />')).passed).toBe(true);
+    expect((await runTemplate(inputTypesPresentRule, '<UInput v-model="state.email" :disabled="loading" />')).passed).toBe(false);
+    expect((await runTemplate(inputTypesPresentRule, '<UInput v-model="state.password" disabled />')).passed).toBe(false);
   });
 
   it('flags email/password/url fields typed as text', async () => {
@@ -163,6 +207,26 @@ describe('FORMS_005 forms can be submitted', () => {
     });
     expect(r.passed).toBe(true);
   });
+
+  it('matches a bound :form to a bound :id', async () => {
+    const tpl = '<UForm :id="formId" :state="st" @submit="save" /><UButton type="submit" :form="formId" label="Send" />';
+    expect((await runTemplate(submitButtonPresentRule, tpl)).passed).toBe(true);
+    const other = '<UForm :id="formId" :state="st" @submit="save" /><UButton type="submit" :form="otherId" label="Send" />';
+    expect((await runTemplate(submitButtonPresentRule, other)).passed).toBe(false);
+  });
+
+  it('passes a form with a template ref that a composable submits', async () => {
+    const files = {
+      'components/Step.vue': sfc('<UForm ref="formRef" :state="st" @submit="save" />', 'const formRef = ref()\ndefineExpose({ submit: () => formRef.value?.submit() })'),
+    };
+    expect((await run(submitButtonPresentRule, files)).passed).toBe(true);
+    const composable = {
+      'components/Step.vue': sfc('<UForm ref="formRef" :state="st" @submit="save" />'),
+      'composables/useStep.ts': 'export const next = (inputs) => inputs.form.value?.submit()',
+    };
+    expect((await run(submitButtonPresentRule, composable)).passed).toBe(true);
+    expect((await run(submitButtonPresentRule, { 'components/Step.vue': sfc('<UForm ref="formRef" :state="st" @submit="save" />') })).passed).toBe(false);
+  });
 });
 
 describe('FORMS_006 placeholder is not a label', () => {
@@ -174,6 +238,8 @@ describe('FORMS_006 placeholder is not a label', () => {
     '<UFormField label="Name"><UInput v-model="q" placeholder="Ada" /></UFormField>',
     '<UInput v-model="q" placeholder="Search" aria-label="Search" />',
     '<UInput v-model="q" />',
+    // A date value that seeds the segments, not hint text (A11Y_003 reports the missing label).
+    '<UInputDate v-model="day" :placeholder="today" />',
   ])('passes: %s', async (tpl) => {
     expect((await runTemplate(placeholderNotLabelRule, tpl)).passed).toBe(true);
   });

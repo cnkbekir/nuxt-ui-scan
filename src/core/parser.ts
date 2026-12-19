@@ -14,6 +14,8 @@ const META_PATTERNS = [
   'entrypoints/**/*.html',
   // Laravel + Inertia: the HTML shell (title, favicon) lives in a Blade view.
   'resources/views/**/*.blade.php',
+  // Rails + Inertia (inertia_rails): the shell is an ERB layout.
+  'app/views/layouts/**/*.html.erb',
   '**/*.css',
   'public/**/*',
   'src/public/**/*',

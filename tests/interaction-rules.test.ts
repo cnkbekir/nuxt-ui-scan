@@ -103,4 +103,13 @@ describe('INTERACTION_006 overlay v-model:open', () => {
     expect((await runTemplate(overlayVModelOpenRule, '<UModal v-model:open="isOpen" title="Confirm" />')).passed).toBe(true);
     expect((await runTemplate(overlayVModelOpenRule, '<UModal title="Confirm" />')).passed).toBe(true);
   });
+
+  it.each(['USidebar', 'UDashboardSidebar', 'UDashboardSearch', 'UCollapsible'])('covers <%s>, whose model is open', async (tag) => {
+    expect((await runTemplate(overlayVModelOpenRule, `<${tag} v-model="open" />`)).passed).toBe(false);
+    expect((await runTemplate(overlayVModelOpenRule, `<${tag} v-model:open="open" />`)).passed).toBe(true);
+  });
+
+  it('leaves components whose v-model is the value alone (UFileUpload, UChatPrompt)', async () => {
+    expect((await runTemplate(overlayVModelOpenRule, '<UFileUpload v-model="files" />')).notApplicable).toBe(true);
+  });
 });

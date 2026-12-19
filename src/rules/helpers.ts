@@ -1,6 +1,6 @@
 import type { Node } from '@babel/types';
 import type { ElementNode } from '../core/template.js';
-import { elementLine, startTagSource } from '../core/template.js';
+import { elementLine, normalizeTag, startTagSource } from '../core/template.js';
 import { nodeSource } from '../core/script.js';
 import type { ParsedFile, ScriptBlock } from '../types/context.js';
 import type { Confidence, RuleResult, RuleViolation } from '../types/rule.js';
@@ -44,6 +44,11 @@ export function nodeViolation(
   };
 }
 
+/** A server-rendered HTML shell of an Inertia app: a Laravel Blade view or a Rails ERB layout. */
+export function isServerShell(relativePath: string): boolean {
+  return relativePath.endsWith('.blade.php') || relativePath.endsWith('.html.erb');
+}
+
 /** Laravel/Rails + Inertia: the server routes requests and renders the HTML shell. */
 export function isInertiaApp(ctx: { packageJson?: Record<string, any> }): boolean {
   const deps = { ...(ctx.packageJson?.dependencies ?? {}), ...(ctx.packageJson?.devDependencies ?? {}) };
@@ -54,6 +59,18 @@ export function isInertiaApp(ctx: { packageJson?: Record<string, any> }): boolea
 export function isBrowserExtension(ctx: { packageJson?: Record<string, any> }): boolean {
   const deps = { ...(ctx.packageJson?.dependencies ?? {}), ...(ctx.packageJson?.devDependencies ?? {}) };
   return ['wxt', '@crxjs/vite-plugin', 'plasmo', 'vite-plugin-web-extension', '@samrum/vite-plugin-web-extension'].some((d) => deps[d]);
+}
+
+/** A desktop app shell (any @tauri-apps/* package, Electron): the window has no address bar, so users cannot open an unknown URL. */
+export function isDesktopApp(ctx: { packageJson?: Record<string, any> }): boolean {
+  const deps = { ...(ctx.packageJson?.dependencies ?? {}), ...(ctx.packageJson?.devDependencies ?? {}) };
+  return Object.keys(deps).some((d) => d.startsWith('@tauri-apps/') || d === 'electron');
+}
+
+/** A Tauri app: the native window title comes from tauri.conf.json, and there is no search engine to describe pages to. */
+export function isTauriApp(ctx: { packageJson?: Record<string, any> }): boolean {
+  const deps = { ...(ctx.packageJson?.dependencies ?? {}), ...(ctx.packageJson?.devDependencies ?? {}) };
+  return Object.keys(deps).some((d) => d.startsWith('@tauri-apps/'));
 }
 
 export function projectViolation(filePath: string, evidence: string, fixSuggestion: string): RuleViolation {
@@ -74,7 +91,26 @@ export function rootComponentPath(files: ParsedFile[], fallback = 'app.vue'): st
 export function isNonProductionFile(relativePath: string): boolean {
   return (
     /(^|\/)(tests?|__tests__|e2e|cypress|playwright|scripts|cli|bin|\.storybook|stories)\//.test(relativePath) ||
-    /\.(test|spec|stories|story)\.[a-z]+$/.test(relativePath) ||
+    /\.(test|spec|stories|story|e2e)\.[a-z]+$/.test(relativePath) ||
+    // Standalone end-to-end scripts: `llama-e2e.mjs`, `checkout-e2e.ts`.
+    /-e2e\.[cm]?[jt]s$/.test(relativePath) ||
     /(^|\/)[^/]+\.config\.[a-z]+$/.test(relativePath)
   );
+}
+
+/**
+ * Names a component file can be used under: its file name (`TemplatesFormText`) and, for Nuxt auto-imports, the
+ * path below components/ joined with duplicate segments dropped (`components/templates/FormText.vue` → `TemplatesFormText`).
+ */
+export function componentNames(file: ParsedFile): string[] {
+  const base = file.relativePath.replace(/\.vue$/, '').split('/');
+  const names = [normalizeTag(base[base.length - 1])];
+  for (const i of new Set([base.indexOf('components'), base.lastIndexOf('components')])) {
+    if (i < 0) continue;
+    const parts = base.slice(i + 1).map((p) => normalizeTag(p.charAt(0).toUpperCase() + p.slice(1)));
+    let joined = '';
+    for (const part of parts) joined = joined && part.startsWith(joined) ? part : joined + part;
+    names.push(joined);
+  }
+  return names;
 }

@@ -1,6 +1,6 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult } from '../../types/rule.js';
-import { isBrowserExtension, notApplicable, pass, projectViolation, result } from '../helpers.js';
+import { isBrowserExtension, isServerShell, notApplicable, pass, projectViolation, result } from '../helpers.js';
 
 const ID = 'FOUNDATION_004';
 const ICON_LINK = /rel\s*[:=]\s*["'](?:shortcut\s+)?icon["']|rel\s*[:=]\s*["']apple-touch-icon["']/i;
@@ -20,7 +20,7 @@ export const faviconPresentRule: Rule = {
     if (inPublic) return pass(ID);
 
     const linked = ctx.files.some(
-      (f) => (f.kind === 'html' || f.kind === 'script' || f.kind === 'vue' || f.relativePath.endsWith('.blade.php')) && ICON_LINK.test(f.content)
+      (f) => (f.kind === 'html' || f.kind === 'script' || f.kind === 'vue' || isServerShell(f.relativePath)) && ICON_LINK.test(f.content)
     );
     if (linked) return pass(ID);
 
