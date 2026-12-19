@@ -146,6 +146,18 @@ describe('FOUNDATION_005 404 page', () => {
     expect((await run(notFoundPageRule, { 'package.json': plugins, 'app/app.vue': sfc('<UApp />') }, 'nuxt')).notApplicable).toBe(true);
   });
 
+  it('still applies to a desktop app that also serves the web with SSR', async () => {
+    const tauri = JSON.stringify({ dependencies: { nuxt: '^4.0.0', '@nuxt/ui': '^4.0.0', '@tauri-apps/api': '^2.0.0' } });
+    const files = (config: string) => ({ 'package.json': tauri, 'nuxt.config.ts': config, 'app/app.vue': sfc('<UApp />') });
+    expect((await run(notFoundPageRule, files('export default defineNuxtConfig({ ssr: false })'), 'nuxt')).notApplicable).toBe(true);
+    const hybrid = await run(notFoundPageRule, files("export default defineNuxtConfig({ modules: ['@nuxt/ui'] /* ssr: false */ })"), 'nuxt');
+    expect(hybrid.notApplicable).toBeFalsy();
+    const routeOnly = await run(notFoundPageRule, files("export default defineNuxtConfig({ routeRules: { '/app/**': { ssr: false } } })"), 'nuxt');
+    expect(routeOnly.notApplicable).toBeFalsy();
+    const meta = await run(metadataConfiguredRule, files("export default defineNuxtConfig({ modules: ['@nuxt/ui'] })"), 'nuxt');
+    expect(meta.notApplicable).toBeFalsy();
+  });
+
   it('does not apply to an SPA without a client router (widget, extension popup)', async () => {
     // vue-router is installed as @nuxt/ui's peer, but the popup never creates a router.
     const popup = JSON.stringify({ dependencies: { vue: '^3.5.0', '@nuxt/ui': '^4.0.0', 'vue-router': '^4.5.0', wxt: '^0.20.0' } });
