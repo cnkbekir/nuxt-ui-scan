@@ -33,6 +33,18 @@ describe('STATES_001 loading state for non-blocking fetches', () => {
     expect((await runTemplate(skeletonOnFetchRule, '<p />', commented)).passed).toBe(false);
   });
 
+  it('passes a lazy fetch whose default is a list of placeholders', async () => {
+    const tpl = '<Card v-for="(c, i) in data" :key="i" :city="c" />';
+    for (const def of ['() => Array(20).fill(null)', '() => { return range(0, 20, 1).map(_ => null); }', '() => Array.from({ length: 6 }, () => null)', '() => [...Array(4)]', '() => new Array(3).fill({})', '() => (Array(5).fill(null) as Item[])', '() => [...Array(4).fill(null)]', '() => times(6, () => null)', '() => range(8)']) {
+      const r = await runTemplate(skeletonOnFetchRule, tpl, `const { data } = useLazyFetch('/api/c', { default: ${def} })`);
+      expect(r.passed, def).toBe(true);
+    }
+    for (const def of ['() => []', '() => Array(n).fill(null)', '() => items.map(x => x)', '() => range(0, count)', '() => range(0, 0)', '() => times(0)', '() => Array(1, 2)']) {
+      const r = await runTemplate(skeletonOnFetchRule, tpl, `const { data } = useLazyFetch('/api/c', { default: ${def} })`);
+      expect(r.passed, def).toBe(false);
+    }
+  });
+
   it('is n/a for awaited non-lazy fetches', async () => {
     expect((await runTemplate(skeletonOnFetchRule, '<div />', 'const { data } = await useFetch("/api/users")')).notApplicable).toBe(true);
   });
