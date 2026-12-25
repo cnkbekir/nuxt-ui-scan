@@ -127,7 +127,7 @@ export function nodeSource(block: ScriptBlock, node: Node, max = 160): string {
 
 /**
  * Awaits that settle without I/O a user waits on: a DOM tick, an overlay's answer (`await modal.result`, the user
- * is already looking at the modal), a clipboard write, a view transition or a route change.
+ * is already looking at the modal), a clipboard write, the system share sheet, a view transition or a route change.
  */
 function isInstantAwait(arg: Node | null | undefined): boolean {
   if (!arg) return false;
@@ -150,7 +150,7 @@ function isInstantAwait(arg: Node | null | undefined): boolean {
   if (arg.type !== 'CallExpression') return false;
   const name = calleeName(arg) ?? '';
   // Navigation: the route change itself is the feedback (and Nuxt shows its loading indicator).
-  return /(^|\.)nextTick$|(^|\.)clipboard\.(writeText|write|copy)$|^copy(ToClipboard|Text)?$|^navigateTo$|^(router|\$router)\.(push|replace)$/.test(name);
+  return /(^|\.)nextTick$|(^|\.)clipboard\.(writeText|write|copy)$|^copy(ToClipboard|Text)?$|^navigateTo$|^(router|\$router)\.(push|replace)$|(^|\.)navigator\.share$/.test(name);
 }
 
 /**

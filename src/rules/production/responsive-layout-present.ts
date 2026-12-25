@@ -4,6 +4,8 @@ import { findComponent } from '../../core/template.js';
 import { isBrowserExtension, notApplicable, pass, projectViolation, result, rootComponentPath } from '../helpers.js';
 
 const ID = 'PRODUCTION_003';
+/** Width queries in a stylesheet. `@media (prefers-color-scheme: dark)` or `print` says nothing about small screens. */
+const RESPONSIVE_CSS = /@media[^{;]*\b(?:min-|max-)?(?:width|inline-size)\b|@container\b|@screen\b|@variant\s+(?:max-)?(?:sm|md|lg|xl|2xl)\b|(?:^|\s)(?:max-)?(?:sm|md|lg|xl|2xl):[\w[-]/;
 const RESPONSIVE = /(^|[\s"'`])(sm|md|lg|xl|2xl):|@media|@container|@screen|useBreakpoints|useMediaQuery/;
 
 const RESPONSIVE_COMPONENTS = [
@@ -32,6 +34,7 @@ export const responsiveLayoutPresentRule: Rule = {
     // An extension's popup has a fixed size.
     if (isBrowserExtension(ctx)) return notApplicable(ID);
     if (ctx.vueFiles.some((f) => RESPONSIVE.test(f.content))) return pass(ID, 'medium');
+    if (ctx.files.some((f) => f.kind === 'css' && RESPONSIVE_CSS.test(f.content))) return pass(ID, 'medium');
     // Nuxt UI layout components ship their own breakpoints (mobile menu, responsive grids and padding).
     if (findComponent(ctx.vueFiles, RESPONSIVE_COMPONENTS)) return pass(ID, 'medium');
     return result(

@@ -2,6 +2,7 @@ import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import type { ElementNode } from '../../core/template.js';
 import { classText, findElements, getStaticProp, normalizeTag, templateFiles } from '../../core/template.js';
+import { scriptSource } from '../../core/script.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
 const ID = 'A11Y_006';
@@ -190,6 +191,15 @@ const LIBRARY_FOCUS_SLOTS: Record<string, string[]> = {
   UContentToc: ['content'],
 };
 
+/**
+ * Reka UI panels (what shadcn-vue wraps): focused by script when they open, then focus moves to a control inside.
+ * TabsContent and ScrollAreaViewport are left out: users tab to those.
+ */
+const REKA_PANEL =
+  /^(?:HoverCard|Popover|Dialog|AlertDialog|DropdownMenu|DropdownMenuSub|ContextMenu|ContextMenuSub|Menubar|MenubarSub|Select|Combobox|Tooltip)Content$/;
+const isRekaPanel = (el: ElementNode, script: string): boolean =>
+  REKA_PANEL.test(el.tag) && new RegExp(String.raw`import\s*\{[^}]*\b${el.tag}\b[^}]*\}\s*from\s*['"](?:reka-ui|radix-vue)['"]`).test(script);
+
 /** Class text of an element without the `:ui` slots that never carry its focus indicator. */
 function focusRelevantClassText(el: ElementNode): string {
   let cls = classText(el).replace(DECORATIVE_UI_SLOT, '');
@@ -214,12 +224,14 @@ export const focusVisiblePresentRule: Rule = {
 
     for (const file of files) {
       const localFocus = localCssFocusClasses(file);
+      const script = scriptSource(file);
       const offenders = findElements(file.templateAst, (el, ancestors) => {
         const cls = focusRelevantClassText(el);
         if (!removesOutline(cls) || restoresFocus(cls)) return false;
         // tabindex="-1" targets (skip-link destinations) only receive programmatic focus.
         if (getStaticProp(el, 'tabindex') === '-1') return false;
         if (cannotTakeFocus(el)) return false;
+        if (isRekaPanel(el, script)) return false;
         if (staticClasses(el).some((c) => globalFocus.has(c) || localFocus.has(c))) return false;
         if (globalFocus.has('*') || localFocus.has('*') || globalFocus.has(`tag:${el.tag}`) || localFocus.has(`tag:${el.tag}`)) return false;
         if (drawsFocusForGroup(el)) return false;

@@ -181,7 +181,7 @@ describe('A11Y_005 skip link (suggestion)', () => {
     expect((await runTemplate(skipLinkPresentRule, '<a href="#main" class="sr-only focus:not-sr-only">Skip</a>')).passed).toBe(true);
   });
   it('suggests when missing', async () => {
-    expect((await runTemplate(skipLinkPresentRule, '<div />')).passed).toBe(false);
+    expect((await runTemplate(skipLinkPresentRule, '<header>Logo</header><main />')).passed).toBe(false);
   });
 });
 

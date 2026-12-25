@@ -1,6 +1,6 @@
 import type { CallExpression, Node, ObjectExpression } from '@babel/types';
 import type { AuditContext, ParsedFile, ScriptBlock } from '../../types/context.js';
-import { findCalls, getScriptAst, walkAst } from '../../core/script.js';
+import { findCalls, getScriptAst, memberName, walkAst } from '../../core/script.js';
 import { isNonProductionFile } from '../helpers.js';
 
 const DATA_FETCHERS = new Set(['useFetch', 'useAsyncData', 'useLazyFetch', 'useLazyAsyncData', 'useQuery']);
@@ -58,7 +58,14 @@ function awaitsBinding(block: ScriptBlock, binding: string, scope: Node | undefi
   if (!ast) return false;
   let found = false;
   walkAst(ast, (n, ancestors) => {
-    if (n.type !== 'AwaitExpression' || n.argument.type !== 'Identifier' || n.argument.name !== binding) return;
+    if (n.type !== 'AwaitExpression') return;
+    const arg = n.argument;
+    // await request, or await Promise.all([request, other])
+    const awaited =
+      arg.type === 'CallExpression' && /^Promise\.all(Settled)?$/.test(memberName(arg.callee as Node) ?? '') && arg.arguments[0]?.type === 'ArrayExpression'
+        ? arg.arguments[0].elements
+        : [arg];
+    if (!awaited.some((e) => e?.type === 'Identifier' && e.name === binding)) return;
     // `if (import.meta.server) await request` does not block the client.
     if (ancestors.some((a) => /^(If|Switch)Statement$|^(Conditional|Logical)Expression$/.test(a.type))) return;
     if (enclosingFunction(ancestors) === scope) found = true;

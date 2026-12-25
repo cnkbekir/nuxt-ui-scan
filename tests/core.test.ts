@@ -134,7 +134,7 @@ describe('Nuxt layers', () => {
       const c = ctx({
         'package.json': JSON.stringify({ dependencies: { nuxt: '^4.0.0' } }),
         'nuxt.config.ts': `export default defineNuxtConfig({ extends: ['${layer}'] })`,
-        'app.vue': sfc('<UApp />'),
+        'app.vue': sfc('<UApp><header>Logo</header><NuxtPage /></UApp>'),
       });
       return (await runAudit(c)).results.find((r) => r.ruleId === 'A11Y_005')!;
     };

@@ -221,7 +221,8 @@ describe('PRODUCTION_004 NuxtImg suggestion (nuxt only)', () => {
     '<img :src="`/logos/${name}.svg.png`" alt="">',
     '<img :src="item.svgPreview" alt="">',
   ])('still suggests NuxtImg when the source can be a raster image: %s', async (tpl) => {
-    expect((await run(nuxtImageUsedRule, { 'app.vue': sfc(tpl) }, 'nuxt')).passed).toBe(false);
+    const pkg = JSON.stringify({ dependencies: { nuxt: '^4.0.0', '@nuxt/image': '^2.0.0' } });
+    expect((await run(nuxtImageUsedRule, { 'app.vue': sfc(tpl), 'package.json': pkg }, 'nuxt')).passed).toBe(false);
   });
 
   it('is n/a on vue-spa or when no raw img exists', async () => {

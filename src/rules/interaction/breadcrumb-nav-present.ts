@@ -18,6 +18,8 @@ export const breadcrumbNavPresentRule: Rule = {
     const nested = ctx.vueFiles.filter(
       (f) =>
         /(^|\/)pages\/[^/]+\/[^/]+\/.+\.vue$/.test(f.relativePath) &&
+        // A route placeholder whose parent draws everything (`<template><!-- see cli.vue --></template>`) shows no page.
+        (!f.templateAst || f.templateAst.children.some((c) => c.type === 1)) &&
         !/(^|\/)components\/(.+\/)?pages\/|(^|\/)pages\/(.+\/)?\(?auth\)?\//.test(f.relativePath)
     );
     if (nested.length === 0) return notApplicable(ID);

@@ -24,13 +24,16 @@ const HINTS: Array<{ type: string; pattern: RegExp }> = [
 
 const SEARCH = /search|filter|filtrele|\bara\b|arama/i;
 
+/** `email-helper`, `my-form-url`: an example identifier, not an address. `e-mail` and `e-posta` are the word itself. */
+const isSlugExample = (placeholder: string) => /^[a-z0-9]+(?:-[a-z0-9]+)+$/.test(placeholder) && !/^e-(?:mail|posta)\b/.test(placeholder);
+
 function hintText(el: ElementNode, ancestors: ElementNode[]): string {
   const parts = [
     directiveExp(getDirective(el, 'model')),
     getStaticProp(el, 'name'),
     getStaticProp(el, 'id'),
     getStaticProp(el, 'autocomplete'),
-    getStaticProp(el, 'placeholder'),
+    isSlugExample(getStaticProp(el, 'placeholder') ?? '') ? undefined : getStaticProp(el, 'placeholder'),
   ];
   const field = [...ancestors].reverse().find((a) => isTag(a, 'UFormField', 'UFormGroup'));
   if (field) parts.push(getStaticProp(field, 'name'), getStaticProp(field, 'label'));

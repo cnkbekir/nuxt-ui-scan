@@ -1,7 +1,8 @@
 import type { Node } from '@babel/types';
 import type { AuditContext, ParsedFile } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
-import { directiveExp, findComponent, findElements, getEvent, isTag, templateFiles } from '../../core/template.js';
+import type { ElementNode } from '../../core/template.js';
+import { directiveExp, findComponent, findElements, getDirective, getEvent, isTag, templateFiles } from '../../core/template.js';
 import { getScriptAst, memberName, memoize, walkAst } from '../../core/script.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
@@ -88,6 +89,22 @@ function isLocalRemoval(file: ParsedFile, scriptText: string, handler: string): 
   return Boolean(name) && !PERSISTED.test(scriptText) && removesLocallyOnly(file, name!);
 }
 
+/** `drafts.delete(id)` on a Map or Set created in this file: an entry of a form that is still being filled in. */
+function deletesFromLocalMap(scriptText: string, handler: string): boolean {
+  const name = handler.match(/^\s*(?:\([^)]*\)\s*=>\s*)?([\w$]+)(?:\.value)?\.delete\([^()]*\)\s*;?\s*$/)?.[1];
+  if (!name || PERSISTED.test(scriptText)) return false;
+  return new RegExp(String.raw`\b(?:const|let)\s+${name.replace(/\$/g, '\\$')}\s*=\s*(?:(?:ref|shallowRef|reactive|shallowReactive)(?:<[^=]*>)?\(\s*)?new\s+(?:Map|Set)\b`).test(scriptText);
+}
+
+/**
+ * The button only shows up in the second step of an inline confirmation: `v-if="confirming === 'delete'"`.
+ * `!confirming` is the first step, and `emailConfirmed` is something else.
+ */
+const inConfirmStep = (el: ElementNode) =>
+  ['if', 'else-if', 'show'].some((d) =>
+    /confirm(?!ed|ation)/i.test((directiveExp(getDirective(el, d)) ?? '').replace(/!\s*[\w$.]+|(?<![\w$.])[\w$.]+\s*!==?/g, ''))
+  );
+
 export const modalConfirmationRule: Rule = {
   id: ID,
   name: 'Destructive Actions Are Confirmed',
@@ -107,9 +124,9 @@ export const modalConfirmationRule: Rule = {
         const handler = directiveExp(getEvent(el, 'click'));
         if (!handler || !DESTRUCTIVE.test(`${handler}(`) || LOCAL_UI.test(handler)) continue;
         if (ancestors.some((a) => isTag(a, 'UFileUpload'))) continue;
-        if (isLocalRemoval(file, scriptText, handler)) continue;
+        if (isLocalRemoval(file, scriptText, handler) || deletesFromLocalMap(scriptText, handler)) continue;
         destructiveButtons++;
-        if (fileConfirms) continue;
+        if (fileConfirms || [el, ...ancestors].some(inConfirmStep)) continue;
         violations.push(elementViolation(file, el, 'Ask for confirmation first (e.g. a <UModal> or useOverlay()), and offer undo when possible.'));
       }
     }

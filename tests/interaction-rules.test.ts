@@ -54,7 +54,7 @@ describe('INTERACTION_002 toast feedback (suggestion)', () => {
 describe('INTERACTION_003 mobile navigation (suggestion)', () => {
   it('does not take a scrolling nav that is hidden on phones, or a link to a menu page, for mobile navigation', async () => {
     expect((await runTemplate(mobileNavPresentRule, '<nav class="max-md:hidden overflow-x-auto"><a href="/">Home</a></nav>')).passed).toBe(false);
-    const link = '<nav><a href="/">Home</a></nav><div class="md:hidden"><UButton to="/menu">View menu</UButton></div>';
+    const link = '<nav><a href="/">Home</a><a href="/docs">Docs</a><a href="/blog">Blog</a><a href="/about">About</a></nav><div class="md:hidden"><UButton to="/menu">View menu</UButton></div>';
     expect((await runTemplate(mobileNavPresentRule, link)).passed).toBe(false);
     const files = { 'Navbar.vue': sfc('<nav class="hidden md:flex"><a href="/">Home</a></nav>'), 'Sidebar.vue': sfc('<button class="md:hidden" aria-label="Toggle menu" />') };
     expect((await run(mobileNavPresentRule, files)).passed).toBe(false);
@@ -94,7 +94,7 @@ describe('INTERACTION_003 mobile navigation (suggestion)', () => {
   });
 
   it('suggests when nav has no mobile pattern', async () => {
-    expect((await runTemplate(mobileNavPresentRule, '<nav><a href="/">Home</a></nav>')).passed).toBe(false);
+    expect((await runTemplate(mobileNavPresentRule, '<nav><a href="/">Home</a><a href="/docs">Docs</a><a href="/blog">Blog</a><a href="/about">About</a></nav>')).passed).toBe(false);
   });
 });
 
