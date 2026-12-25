@@ -13,8 +13,8 @@ function isSubmitControl(el: ElementNode): boolean {
     const type = getStaticProp(el, 'type');
     return type === undefined || type === 'submit';
   }
-  if (el.tag === 'input') return getStaticProp(el, 'type') === 'submit';
-  return false;
+  // <input type="submit">, or a wrapper around a button: <UiButton type="submit">.
+  return (el.tag === 'input' || /[A-Z-]/.test(el.tag)) && getStaticProp(el, 'type') === 'submit';
 }
 
 /** `form="checkout"` and `:form="formId"` match `id="checkout"` and `:id="formId"` (bound ids by expression). */

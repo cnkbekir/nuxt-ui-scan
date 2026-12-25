@@ -118,7 +118,9 @@ export function isNonProductionFile(relativePath: string): boolean {
     /\.(test|spec|stories|story|e2e)\.[a-z]+$/.test(relativePath) ||
     // Standalone end-to-end scripts: `llama-e2e.mjs`, `checkout-e2e.ts`.
     /-e2e\.[cm]?[jt]s$/.test(relativePath) ||
-    /(^|\/)[^/]+\.config\.[a-z]+$/.test(relativePath)
+    /(^|\/)[^/]+\.config\.[a-z]+$/.test(relativePath) ||
+    // Third-party bundles checked into the repo: `public/wasm/ort.min.mjs`.
+    /\.min\.[cm]?js$/.test(relativePath)
   );
 }
 

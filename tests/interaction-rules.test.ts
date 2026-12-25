@@ -23,6 +23,20 @@ describe('INTERACTION_001 command palette shortcut', () => {
 });
 
 describe('INTERACTION_002 toast feedback (suggestion)', () => {
+  it('accepts another toast library or a wrapper around useToast()', async () => {
+    const form = '<UForm @submit="save" />';
+    expect((await runTemplate(toastFeedbackPresentRule, form, "import { toast } from 'vue-sonner'")).passed).toBe(true);
+    expect((await runTemplate(toastFeedbackPresentRule, form, 'const toast = useAppToast()')).passed).toBe(true);
+    expect((await runTemplate(toastFeedbackPresentRule, form, "import { toast } from './toast-stub'")).passed).toBe(false);
+  });
+
+  it('ignores server code and in-memory .delete(key), but not a DELETE request', async () => {
+    const files = { 'app.vue': sfc('<div />'), 'server/utils/ping.ts': "export const ping = () => $fetch('https://x.dev', { method: 'POST' })" };
+    expect((await run(toastFeedbackPresentRule, files, 'nuxt')).notApplicable).toBe(true);
+    expect((await runTemplate(toastFeedbackPresentRule, '<div />', 'selected.value.delete(id)')).notApplicable).toBe(true);
+    expect((await runTemplate(toastFeedbackPresentRule, '<div />', 'axios.delete(`/api/items/${id}`)')).passed).toBe(false);
+  });
+
   it('is n/a with no source files', async () => {
     expect((await run(toastFeedbackPresentRule, {})).notApplicable).toBe(true);
   });
@@ -38,6 +52,30 @@ describe('INTERACTION_002 toast feedback (suggestion)', () => {
 });
 
 describe('INTERACTION_003 mobile navigation (suggestion)', () => {
+  it('does not take a scrolling nav that is hidden on phones, or a link to a menu page, for mobile navigation', async () => {
+    expect((await runTemplate(mobileNavPresentRule, '<nav class="max-md:hidden overflow-x-auto"><a href="/">Home</a></nav>')).passed).toBe(false);
+    const link = '<nav><a href="/">Home</a><a href="/docs">Docs</a><a href="/blog">Blog</a><a href="/about">About</a></nav><div class="md:hidden"><UButton to="/menu">View menu</UButton></div>';
+    expect((await runTemplate(mobileNavPresentRule, link)).passed).toBe(false);
+    const files = { 'Navbar.vue': sfc('<nav class="hidden md:flex"><a href="/">Home</a></nav>'), 'Sidebar.vue': sfc('<button class="md:hidden" aria-label="Toggle menu" />') };
+    expect((await run(mobileNavPresentRule, files)).passed).toBe(false);
+  });
+
+  it.each([
+    '<footer><nav><a href="/imprint">Imprint</a></nav></footer>',
+    '<nav role="tablist"><button role="tab">One</button></nav>',
+    '<nav class="flex overflow-x-auto"><a href="#a">A</a></nav>',
+  ])('ignores footer links, tab strips and rows that scroll sideways: %s', async (tpl) => {
+    expect((await runTemplate(mobileNavPresentRule, tpl)).notApplicable).toBe(true);
+  });
+
+  it('accepts a hand-made menu button for small screens, and still flags a nav that is just hidden there', async () => {
+    const nav = '<nav class="hidden overflow-x-auto md:block"><a href="/">Home</a></nav>';
+    expect((await runTemplate(mobileNavPresentRule, `${nav}<button class="md:hidden" aria-label="Toggle menu" />`)).passed).toBe(true);
+    expect((await runTemplate(mobileNavPresentRule, `${nav}<div class="md:hidden"><UButton icon="i-lucide-menu" /></div>`)).passed).toBe(true);
+    expect((await runTemplate(mobileNavPresentRule, `${nav}<button class="md:hidden" aria-label="Search" />`)).passed).toBe(false);
+    expect((await runTemplate(mobileNavPresentRule, nav)).passed).toBe(false);
+  });
+
   it('accepts USidebar (slideover below lg) as mobile navigation', async () => {
     expect((await runTemplate(mobileNavPresentRule, '<USidebar><UNavigationMenu :items="items" /></USidebar>')).passed).toBe(true);
   });
@@ -56,11 +94,19 @@ describe('INTERACTION_003 mobile navigation (suggestion)', () => {
   });
 
   it('suggests when nav has no mobile pattern', async () => {
-    expect((await runTemplate(mobileNavPresentRule, '<nav><a href="/">Home</a></nav>')).passed).toBe(false);
+    expect((await runTemplate(mobileNavPresentRule, '<nav><a href="/">Home</a><a href="/docs">Docs</a><a href="/blog">Blog</a><a href="/about">About</a></nav>')).passed).toBe(false);
   });
 });
 
 describe('INTERACTION_004 breadcrumbs for nested pages (suggestion)', () => {
+  it('ignores components/pages/ and sign-in pages, and accepts the project\'s own breadcrumb', async () => {
+    const own = { 'app/components/pages/auth/fields/Login.vue': sfc('<div />'), 'app/pages/auth/reset/[token].vue': sfc('<div />') };
+    expect((await run(breadcrumbNavPresentRule, own)).notApplicable).toBe(true);
+    const deep = { 'pages/settings/team/members.vue': sfc('<div />') };
+    expect((await run(breadcrumbNavPresentRule, { ...deep, 'components/PageHeader.vue': sfc('<VBreadcrumbs :items="items" />') })).passed).toBe(true);
+    expect((await run(breadcrumbNavPresentRule, { ...deep, ...own })).violations[0].filePath).toMatch(/pages\/settings\/team\/members\.vue$/);
+  });
+
   it('is n/a without deeply nested pages', async () => {
     expect((await run(breadcrumbNavPresentRule, { 'pages/index.vue': sfc('<div />'), 'pages/users/index.vue': sfc('<div />') })).notApplicable).toBe(true);
   });
@@ -85,6 +131,34 @@ describe('INTERACTION_005 modal confirmation (suggestion)', () => {
     expect((await runTemplate(modalConfirmationRule, '<UButton @click="deleteItem()">Delete</UButton><UModal />')).passed).toBe(true);
     expect((await runTemplate(modalConfirmationRule, '<UButton @click="deleteItem()">Delete</UButton>', 'const overlay = useOverlay()')).passed).toBe(true);
     expect((await runTemplate(modalConfirmationRule, '<UButton @click="removeRow()">Remove</UButton>', 'if (confirm("Sure?")) {}')).passed).toBe(true);
+  });
+
+  it.each([
+    ['removeRow(index)', 'const rows = ref([{}])\nconst removeRow = (index: number) => { if (rows.value.length > 1) { rows.value.splice(index, 1) } }'],
+    ['removeItem', 'function removeItem() { state.items.pop() }'],
+    ['() => remove(index)', "function remove(index: number) { emit('update', props.ids.filter((_, at) => at !== index)) }"],
+    ['removeHeader(key)', 'const removeHeader = (key) => { const next = { ...headers.value }; delete next[key]; headers.value = next }'],
+    ['removeRow(i)', 'function removeRow(i) { field.value.rows.splice(i, 1); sync() }\nfunction sync() { model.value = field.value }'],
+    ['removeLink', "function removeLink() { editor.value?.chain().focus().extendMarkRange('link').unsetLink().run() }"],
+  ])('ignores taking an entry out of a list held in memory: %s', async (handler, script) => {
+    expect((await runTemplate(modalConfirmationRule, `<UButton @click="${handler}" />`, script)).notApplicable).toBe(true);
+  });
+
+  it.each([
+    ['removeKey(id)', "async function removeKey(id) { keys.value = keys.value.filter((k) => k.id !== id); await $fetch(`/api/keys/${id}`, { method: 'DELETE' }) }"],
+    ['deleteFile', 'function deleteFile() { router.delete(`/files/${id}`) }'],
+    ['deleteColumn(i)', 'function deleteColumn(i) { boardStore.deleteColumn(i) }'],
+    ['removeItem(i)', 'function removeItem(i) { items.value.splice(i, 1); save() }\nasync function save() { await api.put(items.value) }'],
+    ['removeNote(i)', "const notes = useLocalStorage('notes', [])\nfunction removeNote(i) { notes.value.splice(i, 1) }"],
+    ['remove(id)', "function remove(id) { emit('delete', id) }"],
+    ['deleteTodo(todo)', "const { mutate: deleteTodo } = useMutation({ mutation: (todo) => $fetch(`/api/todos/${todo.id}`, { method: 'DELETE' }) })"],
+    ['remove(id)', 'function remove(id) { remove(id) }'],
+    ['removeRow(i), deleteOnServer(id)', "const removeRow = (i) => rows.value.splice(i, 1)\nconst deleteOnServer = (id) => $fetch('/api/' + id, { method: 'DELETE' })"],
+    ['deleteAccount(id)', "function deleteAccount(id) { deleted.value = true; axios.get('/api/account/delete/' + id) }"],
+    ['deleteAccount()', "function deleteAccount() { deleted.value = true; router.push('/account/delete') }"],
+    ['deleteAccount()', "function deleteAccount() { window.location.href = '/account/delete' }"],
+  ])('still suggests one when data is deleted for good: %s', async (handler, script) => {
+    expect((await runTemplate(modalConfirmationRule, `<UButton @click="${handler}" />`, script)).passed).toBe(false);
   });
 
   it('suggests when destructive click has no confirmation', async () => {

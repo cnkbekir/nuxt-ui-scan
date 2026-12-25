@@ -85,6 +85,12 @@ describe('FOUNDATION_003 Nuxt UI installed and registered', () => {
 });
 
 describe('FOUNDATION_004 favicon present', () => {
+  it('is n/a for a desktop app, but not for one that is also served on the web', async () => {
+    const files = (config: string) => ({ 'package.json': JSON.stringify({ dependencies: { '@tauri-apps/api': '^2.0.0', nuxt: '^4.0.0' } }), 'nuxt.config.ts': `export default defineNuxtConfig(${config})`, 'app.vue': sfc('<UApp />') });
+    expect((await run(faviconPresentRule, files('{ ssr: false }'), 'nuxt')).notApplicable).toBe(true);
+    expect((await run(faviconPresentRule, files('{}'), 'nuxt')).passed).toBe(false);
+  });
+
   it.each([
     { 'public/favicon.ico': '' },
     { 'public/favicon.svg': '' },

@@ -128,6 +128,19 @@ describe('Nuxt layers', () => {
     const plain = await runAudit(ctx({ ...files, 'nuxt.config.ts': 'export default defineNuxtConfig({})' }));
     expect(plain.results.find((r) => r.ruleId === 'FOUNDATION_001')!.passed).toBe(false);
   });
+
+  it('leaves layout suggestions to a layer, except @nuxt/ui-pro, which ships no layout', async () => {
+    const skipLink = async (layer: string) => {
+      const c = ctx({
+        'package.json': JSON.stringify({ dependencies: { nuxt: '^4.0.0' } }),
+        'nuxt.config.ts': `export default defineNuxtConfig({ extends: ['${layer}'] })`,
+        'app.vue': sfc('<UApp><header>Logo</header><NuxtPage /></UApp>'),
+      });
+      return (await runAudit(c)).results.find((r) => r.ruleId === 'A11Y_005')!;
+    };
+    expect((await skipLink('docus')).notApplicable).toBe(true);
+    expect((await skipLink('@nuxt/ui-pro')).passed).toBe(false);
+  });
 });
 
 describe('package kind (modules, layers, libraries)', () => {

@@ -23,13 +23,14 @@ const IGNORED_DOMAINS = [
   // Mock API of the official Nuxt UI templates, copied into many starters.
   'dashboard-template.nuxt.dev',
   'registry.npmjs.org',
+  'registry.npmjs.com',
 ];
 
 /**
  * Server-side code (Nitro routes, Nuxt modules, and .ts modules that import server-only packages such as a
  * better-auth server config) may call fixed third-party APIs; only local hosts are a problem there.
  */
-const SERVER_SIDE = /^(server|modules)\//;
+const SERVER_SIDE = /^(?:layers\/[\w.-]+\/)?(server|modules)\//;
 const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|\[::1\])$/;
 
 function hostOf(url: string): string | undefined {

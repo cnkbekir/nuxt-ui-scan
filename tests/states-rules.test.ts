@@ -70,6 +70,7 @@ describe('STATES_002 fetch errors handled', () => {
     ['<p>{{ data }}</p>', "const { data } = await useAsyncData('s', async () => { const s = []; s.push(new Date().getTime()); return s.sort((a, b) => b - a) })"],
     ['<div v-if="data?.id">{{ data.id }}</div><UError v-else :error="{ statusCode: 404 }" />', "const { data } = await useFetch('/api/chat')"],
     ['<p>{{ faq }}</p>', "const { data: faq } = await useAsyncData('faq', async () => { return await queryCollection('faq').first() as Faq })"],
+    ['<p>{{ list }}</p>', "const { data: list } = await useAsyncData('l', () => queryCollection(getDocsCollection(locale.value)).all().then((d) => d.sort(byTitle)))"],
     ['<p>{{ posts }}</p>', "const { data: posts } = await useAsyncData('p', () => queryContent('blog').find())"],
     ['<p>{{ data }}</p>', "const { data } = await useAsyncData('i', async () => { const [a, b] = await Promise.all([queryCollection(c).select('title').all(), en ? [] : queryCollection('docs_en').all()]); return { a, b } })"],
     ['<p>{{ shas }}</p>', "const { data: shas } = useAsyncData('s', () => $fetch('/api/heads').catch(() => null))"],
@@ -82,6 +83,7 @@ describe('STATES_002 fetch errors handled', () => {
     "const { data } = await useAsyncData('u', () => api.getUsers())",
     "const { data } = await useAsyncData('u', () => UserRepo.all())",
     "const { data } = await useAsyncData('u', async () => { const [a, b] = await Promise.all([queryCollection('docs').all(), $fetch('/api/stars')]); return { a, b } })",
+    "const { data } = await useAsyncData('u', () => queryCollection('docs').where('id', '=', getRemoteId()).all())",
     "const { data } = await useAsyncData('u', async () => { const page = await queryCollection('docs').first(); return await $fetch('/api/x', { query: page }) })",
     "const { data } = await useAsyncData('u', async () => { try { JSON.parse(raw) } catch {} return await $fetch('/api/users') })",
     "const { data } = await useAsyncData('u', async () => { try { return await $fetch('/api/users') } catch (e) { throw e } })",
@@ -127,6 +129,23 @@ describe('STATES_002 fetch errors handled', () => {
 });
 
 describe('STATES_003 empty state for lists (suggestion)', () => {
+  it('still flags a lookup by a prop, and a written-out list that the file can empty', async () => {
+    const lookup = "defineProps<{ categoryId: string }>()\nconst { data } = await useFetch('/api/p')\nconst byCategory = (id) => data.value.filter((p) => p.c === id)";
+    expect((await runTemplate(emptyStatePresentRule, '<p v-for="p in byCategory(props.categoryId)">{{ p }}</p>', lookup)).passed).toBe(false);
+    const list = '<p v-for="i in items">{{ i }}</p>';
+    const items = 'const items = ref([{ id: 1 }])';
+    expect((await runTemplate(emptyStatePresentRule, list, `${items}\nconst remove = (i) => items.value?.splice(i, 1)`)).passed).toBe(false);
+    expect((await runTemplate(emptyStatePresentRule, `<button @click="items.length = 0" />${list}`, items)).passed).toBe(false);
+    expect((await runTemplate(emptyStatePresentRule, `<Sortable v-model='items' />${list}`, items)).passed).toBe(false);
+  });
+
+  it('leaves lists the parent owns to the parent: defineModel() and a prop prepared by a helper', async () => {
+    expect((await runTemplate(emptyStatePresentRule, '<div v-for="r in rows">{{ r }}</div>', 'const rows = defineModel<Row[]>({ required: true })')).notApplicable).toBe(true);
+    const helper = '<p v-for="p in mergeParts(message.parts)">{{ p }}</p>';
+    expect((await runTemplate(emptyStatePresentRule, helper, 'defineProps<{ message: Message }>()')).notApplicable).toBe(true);
+    expect((await runTemplate(emptyStatePresentRule, helper, "const { data: message } = await useFetch('/api/m')")).passed).toBe(false);
+  });
+
   it.each([
     ['<div v-for="m in months">{{ m }}</div>', 'const months = Array.from({ length: 12 }, (_, i) => i)'],
     ['<span v-for="i in totalDots" />', 'const totalDots = size * size'],
@@ -167,6 +186,33 @@ describe('STATES_003 empty state for lists (suggestion)', () => {
     expect((await runTemplate(emptyStatePresentRule, '<li v-for="u in USERS" :key="u.id" />', local)).passed).toBe(false);
   });
 
+  it.each([
+    ['<template v-for="(_, name) in $slots" #[name]="p"><slot :name="name" v-bind="p" /></template>', ''],
+    ['<template v-for="name in Object.keys($slots)" #[name]><slot :name="name" /></template>', ''],
+    [`<span v-for="(c, i) in text.split('')" :key="i">{{ c }}</span>`, ''],
+    ['<span v-for="(w, i) in words" :key="i">{{ w }}</span>', "const words = computed(() => title.value.split(' '))"],
+    ['<li v-for="i in items">{{ i.label }}</li>', "const items = computed(() => [{ to: '/a' }, { to: '/b' }].map((i) => ({ ...i, active: route.path === i.to })))"],
+    ['<li v-for="w in weights">{{ w }}</li>', 'const weights = WEIGHT_STEPS.map((s) => ({ label: s }))'],
+    ['<UCard v-for="f in features" :title="f.title" />', "const features = ref([{ title: 'Fast' }, { title: 'Small' }])"],
+    ['<UCard v-for="m in members" :title="m.name" />', 'const members = reactive<Member[]>(TEAM_MEMBERS)'],
+    ['<p v-for="s in stats">{{ s.value }}</p>', "const stats = ref([{ value: '—' }])\nasync function load() { stats.value = [{ value: await count() }] }"],
+  ])('skips slots, split text and lists written in the code: %s', async (tpl, script) => {
+    expect((await runTemplate(emptyStatePresentRule, tpl, script)).notApplicable).toBe(true);
+  });
+
+  it.each([
+    ['<li v-for="t in todos">{{ t }}</li>', "const todos = ref(['a'])\nfunction remove(i) { todos.value.splice(i, 1) }"],
+    ['<li v-for="t in todos">{{ t }}</li>', "const todos = ref(['a'])\nasync function load() { todos.value = await $fetch('/api/todos') }"],
+    ['<li v-for="t in todos" @click="todos.splice(0, 1)">{{ t }}</li>', "const todos = ref(['a'])"],
+    ['<UInputTags v-model="tags" /><UBadge v-for="t in tags" :label="t" />', "const tags = ref(['a'])"],
+    ['<li v-for="t in todos">{{ t }}</li>', 'const todos = ref([])'],
+    ['<li v-for="t in todos">{{ t }}</li>', 'const todos = ref([...saved])'],
+    ['<li v-for="i in items">{{ i }}</li>', "const items = computed(() => [{ n: a.value }, { n: b.value }].filter((i) => i.n))"],
+    ['<li v-for="i in items">{{ i }}</li>', 'const items = computed(() => users.value.map((u) => u.name))'],
+  ])('still suggests an empty state when such a list can become empty: %s', async (tpl, script) => {
+    expect((await runTemplate(emptyStatePresentRule, tpl, script)).passed).toBe(false);
+  });
+
   it('passes when guarded by v-if/v-else and suggests otherwise', async () => {
     expect((await runTemplate(emptyStatePresentRule, '<ul><li v-for="u in users" :key="u.id" v-if="users.length">{{ u.name }}</li><UEmpty v-else /></ul>')).passed).toBe(true);
     expect((await runTemplate(emptyStatePresentRule, '<ul><li v-for="u in users" :key="u.id">{{ u.name }}</li></ul>')).passed).toBe(false);
@@ -174,6 +220,26 @@ describe('STATES_003 empty state for lists (suggestion)', () => {
 });
 
 describe('STATES_001 skeleton in the same component', () => {
+  it('is not satisfied by a server-only await or a Promise.all() that stays in the file', async () => {
+    const start = "const req = useAsyncData('u', () => $fetch('/api/u'))\n";
+    expect((await runTemplate(skeletonOnFetchRule, '<p>{{ req.data }}</p>', `${start}if (import.meta.server) await req`)).passed).toBe(false);
+    expect((await runTemplate(skeletonOnFetchRule, '<p>{{ req.data }}</p>', `${start}const sync = (all) => (all ? refresh() : Promise.all([req]))`)).passed).toBe(false);
+  });
+
+  it('counts a fetch that setup awaits further down as blocking, but not an await in a handler', async () => {
+    const start = "const request = useAsyncData('totp', () => status())\n";
+    expect((await runTemplate(skeletonOnFetchRule, '<p>{{ request.data }}</p>', `${start}await request`)).notApplicable).toBe(true);
+    expect((await runTemplate(skeletonOnFetchRule, '<p>{{ request.data }}</p>', `${start}async function reload() { await request }`)).passed).toBe(false);
+  });
+
+  it('hands responsibility to the caller when the request is returned in a Promise.all()', async () => {
+    const use = (ready: string) => ({
+      'composables/usePosts.ts': `export function usePosts() { const times = useFetch('/api/times'); const x = computed(() => times.data.value); return { x, ready: ${ready} } }`,
+    });
+    expect((await run(skeletonOnFetchRule, use('Promise.all([load(), times])'), 'nuxt')).passed).toBe(true);
+    expect((await run(skeletonOnFetchRule, use('Promise.all([load(), other])'), 'nuxt')).passed).toBe(false);
+  });
+
   it('accepts a component that renders <USkeleton> while its data is empty', async () => {
     const script = "const { data } = await useLazyAsyncData('icons', () => $fetch('/api/icons'))";
     const tpl = '<div v-if="!data?.length"><USkeleton v-for="i in 12" :key="i" class="h-12" /></div><Icon v-for="i in data" :key="i.id" />';
@@ -273,6 +339,19 @@ describe('STATES_004 async buttons show pending state', () => {
 });
 
 describe('STATES_005 success feedback after submit (suggestion)', () => {
+  it.each(['hasUnsavedChanges', 'isUnsaved', 'consent', 'present'])('does not read %s.value = true as success', async (name) => {
+    const script = `async function save() { await $fetch("/api"); }\nfunction touch() { ${name}.value = true }`;
+    expect((await runTemplate(successFeedbackPresentRule, '<UForm @submit="save" />', script)).passed).toBe(false);
+  });
+
+  it('accepts a form that emits to its parent or switches to a done state', async () => {
+    const save = 'async function save() { await $fetch("/api") }';
+    expect((await runTemplate(successFeedbackPresentRule, `<UForm @submit="emits('submit', $event)" />`)).passed).toBe(true);
+    expect((await runTemplate(successFeedbackPresentRule, '<UForm @submit="save" />', "const emits = defineEmits(['done'])\nfunction save() { emits('done') }")).passed).toBe(true);
+    expect((await runTemplate(successFeedbackPresentRule, '<UForm @submit="save" />', `${save}\nasync function go() { await save(); sent.value = true }`)).passed).toBe(true);
+    expect((await runTemplate(successFeedbackPresentRule, '<UForm @submit="save" />', `const loading = ref(false)\nloading.value = true\n${save}`)).passed).toBe(false);
+  });
+
   it('treats redirecting auth calls as feedback', async () => {
     const r = await runTemplate(successFeedbackPresentRule, '<UForm @submit="onSubmit" />', 'async function onSubmit() { await login({ returnTo: "/" }) }');
     expect(r.passed).toBe(true);

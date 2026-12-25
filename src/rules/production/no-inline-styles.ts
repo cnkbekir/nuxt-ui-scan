@@ -1,4 +1,4 @@
-import type { AuditContext } from '../../types/context.js';
+import type { AuditContext, ParsedFile } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import { findElements, getProp, templateFiles } from '../../core/template.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
@@ -47,6 +47,14 @@ function isThemeSafe(style: string): boolean {
   );
 }
 
+/**
+ * A Vue Email template (it imports the components, not just render()): mail clients ignore stylesheets, so inline
+ * styles are the only way to style it.
+ */
+function isEmailTemplate(file: ParsedFile): boolean {
+  return file.scripts.some((b) => /import\s*\{[^}]*\b[A-Z][^}]*\}\s*from\s*['"](?:@vue-email\/components|vue-email)['"]/.test(b.content));
+}
+
 /** Inside an <svg> drawing, but not in HTML embedded through <foreignObject>. */
 function inSvgArtwork(ancestors: Array<{ tag: string }>): boolean {
   for (let i = ancestors.length - 1; i >= 0; i--) {
@@ -69,6 +77,7 @@ export const noInlineStylesRule: Rule = {
     const violations: RuleViolation[] = [];
 
     for (const file of files) {
+      if (isEmailTemplate(file)) continue;
       // Shapes inside an <svg> carry their artwork's fills and strokes (often exported from a design tool).
       const styled = findElements(file.templateAst, (e, ancestors) => getProp(e, 'style')?.kind === 'static' && !inSvgArtwork(ancestors));
       for (const { el } of styled) {

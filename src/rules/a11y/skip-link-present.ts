@@ -1,12 +1,15 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult } from '../../types/rule.js';
 import { classText, findElements, getStaticProp, hasProp, hasTextContent, isTag, templateFiles } from '../../core/template.js';
-import { pass, projectViolation, result, rootComponentPath } from '../helpers.js';
+import { notApplicable, pass, projectViolation, result, rootComponentPath } from '../helpers.js';
 
 const ID = 'A11Y_005';
+/** Blocks that repeat on every page: <nav>, <header>, <aside>, UHeader, AppSidebar, NavigationMenu, … */
+const REPEATED_BLOCK = /^(nav|header|aside)$|nav|header|sidebar|menu|toolbar|topbar/i;
 
 export const skipLinkPresentRule: Rule = {
   id: ID,
+  layerProvidable: true,
   name: 'Skip Link Present',
   category: 'accessibility',
   kind: 'suggestion',
@@ -26,6 +29,10 @@ export const skipLinkPresentRule: Rule = {
       });
       if (found.length > 0) return pass(ID);
     }
+
+    // Nothing comes before the content, so there is nothing to skip.
+    const hasRepeatedBlock = templateFiles(ctx.vueFiles).some((f) => findElements(f.templateAst, (e) => REPEATED_BLOCK.test(e.tag)).length > 0);
+    if (!hasRepeatedBlock) return notApplicable(ID);
 
     return result(
       ID,

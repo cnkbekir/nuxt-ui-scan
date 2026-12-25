@@ -25,13 +25,14 @@ export function camelize(str: string): string {
 /**
  * Normalizes a tag so kebab-case and PascalCase component names compare equal:
  * `u-button` -> `UButton`, `nuxt-img` -> `NuxtImg`. Native lowercase tags are kept.
+ * Nuxt's lazy form of a Nuxt UI component is the same component: `LazyUModal` -> `UModal`.
  */
 export function normalizeTag(tag: string): string {
   if (tag.includes('-')) {
     const c = camelize(tag);
-    return c.charAt(0).toUpperCase() + c.slice(1);
+    tag = c.charAt(0).toUpperCase() + c.slice(1);
   }
-  return tag;
+  return tag.replace(/^Lazy(?=U[A-Z])/, '');
 }
 
 export function isTag(el: ElementNode, ...names: string[]): boolean {
