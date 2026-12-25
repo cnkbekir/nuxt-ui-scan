@@ -1,21 +1,29 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult } from '../../types/rule.js';
-import { findComponent } from '../../core/template.js';
+import { findElements, templateFiles } from '../../core/template.js';
 import { notApplicable, pass, projectViolation, result } from '../helpers.js';
 
 const ID = 'INTERACTION_004';
 
 export const breadcrumbNavPresentRule: Rule = {
   id: ID,
+  layerProvidable: true,
   name: 'Breadcrumbs For Nested Pages',
   category: 'interaction',
   kind: 'suggestion',
   weight: 0,
   description: 'Suggests <UBreadcrumb> when the app has nested routes (pages two or more levels deep).',
   check: (ctx: AuditContext): RuleResult => {
-    const nested = ctx.vueFiles.filter((f) => /(^|\/)pages\/[^/]+\/[^/]+\/.+\.vue$/.test(f.relativePath));
+    // components/pages/… holds components, and sign-in steps (auth/reset/[token]) are not a place in a hierarchy.
+    const nested = ctx.vueFiles.filter(
+      (f) =>
+        /(^|\/)pages\/[^/]+\/[^/]+\/.+\.vue$/.test(f.relativePath) &&
+        !/(^|\/)components\/(.+\/)?pages\/|(^|\/)pages\/(.+\/)?\(?auth\)?\//.test(f.relativePath)
+    );
     if (nested.length === 0) return notApplicable(ID);
-    if (findComponent(ctx.vueFiles, ['UBreadcrumb'])) return pass(ID);
+    // <UBreadcrumb>, or the project's own (<VBreadcrumbs>, <AppBreadcrumb>).
+    const hasBreadcrumb = templateFiles(ctx.vueFiles).some((f) => findElements(f.templateAst, (e) => /breadcrumbs?$/i.test(e.tag)).length > 0);
+    if (hasBreadcrumb) return pass(ID);
     return result(
       ID,
       [

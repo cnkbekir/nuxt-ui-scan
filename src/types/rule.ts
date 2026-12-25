@@ -48,7 +48,7 @@ export interface Rule {
   /** Lowest @nuxt/ui major version the rule applies to. Skipped when the project is on an older major. */
   minNuxtUi?: number;
   /**
-   * Checks part of the app shell (app.vue, error page, modules, head, CSS) that a Nuxt layer from
+   * Checks part of the app shell (app.vue, layout, error page, modules, head, CSS) that a Nuxt layer from
    * `extends` can provide. A failure is not reported when the project extends a layer that is not scanned.
    */
   layerProvidable?: boolean;

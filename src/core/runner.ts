@@ -40,7 +40,11 @@ const NOT_APPLICABLE = (rule: Rule): RuleResult => ({
  * app that consumes this module / layer / library.
  */
 function providedElsewhere(ctx: AuditContext, rule: Rule, res: RuleResult): boolean {
-  return Boolean(rule.layerProvidable) && !res.passed && (ctx.nuxtLayers.length > 0 || ctx.packageKind !== 'app');
+  if (!rule.layerProvidable || res.passed) return false;
+  // @nuxt/ui-pro registers the module and its CSS but ships no layout, so it cannot hold a skip link, a color mode
+  // switch or breadcrumbs (the suggestions).
+  const layers = rule.kind === 'suggestion' ? ctx.nuxtLayers.filter((l) => l !== '@nuxt/ui-pro') : ctx.nuxtLayers;
+  return layers.length > 0 || ctx.packageKind !== 'app';
 }
 
 /**

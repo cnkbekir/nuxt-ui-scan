@@ -23,6 +23,7 @@ const IGNORED_DOMAINS = [
   // Mock API of the official Nuxt UI templates, copied into many starters.
   'dashboard-template.nuxt.dev',
   'registry.npmjs.org',
+  'registry.npmjs.com',
 ];
 
 /**

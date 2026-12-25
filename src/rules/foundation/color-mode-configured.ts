@@ -7,6 +7,7 @@ const ID = 'FOUNDATION_007';
 
 export const colorModeConfiguredRule: Rule = {
   id: ID,
+  layerProvidable: true,
   name: 'Color Mode Toggle',
   category: 'foundation',
   kind: 'suggestion',

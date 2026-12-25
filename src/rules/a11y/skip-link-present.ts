@@ -7,6 +7,7 @@ const ID = 'A11Y_005';
 
 export const skipLinkPresentRule: Rule = {
   id: ID,
+  layerProvidable: true,
   name: 'Skip Link Present',
   category: 'accessibility',
   kind: 'suggestion',

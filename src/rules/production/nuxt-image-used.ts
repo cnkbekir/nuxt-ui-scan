@@ -1,9 +1,20 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
-import { directiveExp, findElements, getDirective, getProp, hasProp, templateFiles } from '../../core/template.js';
+import { findElements, getProp, hasProp, templateFiles } from '../../core/template.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
 const ID = 'PRODUCTION_004';
+
+const SVG_LITERAL = String.raw`(["'\`])[^"'\`]*\.svg(?:[?#][^"'\`]*)?`;
+/** `'/a.svg'`, `\`/logos/${name}.svg\`` or `dark ? '/a.svg' : '/b.svg'`: every possible value is an SVG. */
+const SVG_EXPRESSION = new RegExp(String.raw`^\s*(?:[^?]+\?\s*${SVG_LITERAL}\1\s*:\s*)?${SVG_LITERAL}\2\s*$`, 'i');
+
+/** Sources that gain nothing from resizing: vector files (sharp at any size), inline data and generated badges. */
+function isNotOptimizable(value: string, bound: boolean): boolean {
+  if (/favicon|img\.shields\.io|vercel\.com\/button/i.test(value)) return true;
+  if (bound) return SVG_EXPRESSION.test(value);
+  return /^(data|blob):/i.test(value.trim()) || /\.svg(?:[?#]|$)/i.test(value.trim());
+}
 
 export const nuxtImageUsedRule: Rule = {
   id: ID,
@@ -24,9 +35,8 @@ export const nuxtImageUsedRule: Rule = {
       const imgs = findElements(file.templateAst, (e, ancestors) => {
         if (e.tag !== 'img') return false;
         if (hasProp(e, 'srcset') || ancestors.some((a) => a.tag === 'picture')) return false;
-        // Third-party favicons cannot go through the IPX optimizer.
-        const src = getProp(e, 'src')?.value ?? directiveExp(getDirective(e, 'bind', 'src')) ?? '';
-        return !/favicon/i.test(src);
+        const src = getProp(e, 'src');
+        return !isNotOptimizable(src?.value ?? '', src?.kind === 'bound');
       });
       for (const { el } of imgs) {
         violations.push(

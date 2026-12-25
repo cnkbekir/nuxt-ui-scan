@@ -22,6 +22,7 @@ describe('PRODUCTION_001 no debug console calls', () => {
     const r = await run(noConsoleLogsRule, {
       'src/util.ts': 'console.warn("w"); console.error("e");',
       'tests/foo.test.ts': 'console.log("ok in tests")',
+      'public/wasm/ort.min.mjs': 'console.log("third-party bundle")',
       'nuxt.config.ts': 'console.log("ok in config")',
     });
     expect(r.passed).toBe(true);
@@ -178,6 +179,11 @@ describe('PRODUCTION_002 no hardcoded API URLs', () => {
 });
 
 describe('PRODUCTION_003 responsive layout (suggestion)', () => {
+  it('is n/a for a browser extension popup', async () => {
+    const files = { 'package.json': JSON.stringify({ devDependencies: { wxt: '^0.20.0' } }), 'App.vue': sfc('<div class="flex" />') };
+    expect((await run(responsiveLayoutPresentRule, files)).notApplicable).toBe(true);
+  });
+
   it('passes when Nuxt UI layout components provide the breakpoints', async () => {
     expect((await runTemplate(responsiveLayoutPresentRule, '<UHeader /><UPageHero title="Hi" />')).passed).toBe(true);
   });
@@ -196,6 +202,26 @@ describe('PRODUCTION_004 NuxtImg suggestion (nuxt only)', () => {
     ['<img :src="getFaviconUrl(source.url)" alt="">', ''],
   ])('skips images that are already optimized or cannot be: %s', async (tpl, script) => {
     expect((await run(nuxtImageUsedRule, { 'app.vue': sfc(tpl, script) }, 'nuxt')).notApplicable).toBe(true);
+  });
+
+  it.each([
+    '<img src="/img/logo.svg" alt="Logo">',
+    '<img src="https://cdn.example.com/logo.svg?v=2" alt="Logo">',
+    '<img :src="`/logos/${name}.svg`" alt="Logo">',
+    `<img :src="isDark ? '/logo-light.svg' : '/logo-dark.svg'" alt="Logo">`,
+    '<img src="data:image/png;base64,iVBORw0KGgo=" alt="">',
+    '<img src="https://img.shields.io/github/stars/nuxt/ui" alt="Stars">',
+  ])('skips vector files, inline data and generated badges: %s', async (tpl) => {
+    expect((await run(nuxtImageUsedRule, { 'app.vue': sfc(tpl) }, 'nuxt')).notApplicable).toBe(true);
+  });
+
+  it.each([
+    `<img :src="isSelfHosted ? instanceLogoUrl : '/img/logo.svg'" alt="Logo">`,
+    `<img :src="hasPhoto ? '/photo.jpg' : '/placeholder.svg'" alt="">`,
+    '<img :src="`/logos/${name}.svg.png`" alt="">',
+    '<img :src="item.svgPreview" alt="">',
+  ])('still suggests NuxtImg when the source can be a raster image: %s', async (tpl) => {
+    expect((await run(nuxtImageUsedRule, { 'app.vue': sfc(tpl) }, 'nuxt')).passed).toBe(false);
   });
 
   it('is n/a on vue-spa or when no raw img exists', async () => {
@@ -222,6 +248,17 @@ describe('PRODUCTION_005 vector artwork', () => {
 });
 
 describe('PRODUCTION_005 no static inline styles', () => {
+  it('still checks a page that only renders an email', async () => {
+    const page = "import { render } from '@vue-email/components'\nimport Welcome from '~/emails/Welcome.vue'";
+    expect((await runTemplate(noInlineStylesRule, '<UCard style="padding: 24px">Preview</UCard>', page)).passed).toBe(false);
+  });
+
+  it('allows inline styles in email templates only', async () => {
+    const tpl = '<Html><Text style="color: #374151; margin: 0">Hi</Text></Html>';
+    expect((await runTemplate(noInlineStylesRule, tpl, "import { Html, Text } from '@vue-email/components'")).passed).toBe(true);
+    expect((await runTemplate(noInlineStylesRule, tpl, "import { Html, Text } from './components'")).passed).toBe(false);
+  });
+
   it('allows styles whose colors come from theme tokens, but not raw colors', async () => {
     const token = '<div style="background: radial-gradient(ellipse at center, color-mix(in oklch, var(--ui-primary) 6%, transparent) 0%, transparent 70%);" />';
     expect((await runTemplate(noInlineStylesRule, token)).passed).toBe(true);

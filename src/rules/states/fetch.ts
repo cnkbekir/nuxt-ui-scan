@@ -1,6 +1,6 @@
 import type { CallExpression, Node, ObjectExpression } from '@babel/types';
 import type { AuditContext, ParsedFile, ScriptBlock } from '../../types/context.js';
-import { findCalls } from '../../core/script.js';
+import { findCalls, getScriptAst, walkAst } from '../../core/script.js';
 import { isNonProductionFile } from '../helpers.js';
 
 const DATA_FETCHERS = new Set(['useFetch', 'useAsyncData', 'useLazyFetch', 'useLazyAsyncData', 'useQuery']);
@@ -50,6 +50,22 @@ export function hasOption(call: CallExpression, key: string): boolean {
   return false;
 }
 
+const enclosingFunction = (ancestors: Node[]) => [...ancestors].reverse().find((a) => /Function|ObjectMethod|ClassMethod/.test(a.type));
+
+/** Whether the function that starts the fetch awaits it further down (an await inside a click handler does not count). */
+function awaitsBinding(block: ScriptBlock, binding: string, scope: Node | undefined): boolean {
+  const ast = getScriptAst(block);
+  if (!ast) return false;
+  let found = false;
+  walkAst(ast, (n, ancestors) => {
+    if (n.type !== 'AwaitExpression' || n.argument.type !== 'Identifier' || n.argument.name !== binding) return;
+    // `if (import.meta.server) await request` does not block the client.
+    if (ancestors.some((a) => /^(If|Switch)Statement$|^(Conditional|Logical)Expression$/.test(a.type))) return;
+    if (enclosingFunction(ancestors) === scope) found = true;
+  });
+  return found;
+}
+
 /** All useFetch / useAsyncData style calls whose result is assigned to a variable. */
 export function findFetchUsages(ctx: AuditContext): FetchUsage[] {
   const files = [...ctx.vueFiles, ...ctx.tsFiles].filter((f) => !isNonProductionFile(f.relativePath));
@@ -89,6 +105,9 @@ export function findFetchUsages(ctx: AuditContext): FetchUsage[] {
       continue;
     }
 
+    // const request = useAsyncData(…); …; await request: setup still waits for the data.
+    if (binding && !awaited) awaited = awaitsBinding(match.block, binding, enclosingFunction(ancestors));
+
     usages.push({ file: match.file, block: match.block, call, name: match.name, awaited, lazy, keys, binding, dataLocal, hasRest });
   }
 
@@ -101,9 +120,12 @@ export function readsKey(usage: FetchUsage, keys: string[]): boolean {
   if (usage.keys) return keys.some((k) => usage.keys!.has(k));
   if (!usage.binding) return true;
   const source = `${usage.file.template ?? ''}\n${usage.file.scripts.map((b) => b.content).join('\n')}`;
-  const re = new RegExp(`\\b${usage.binding}\\??\\.(${keys.join('|')})\\b`);
+  const name = identPattern(usage.binding);
+  const re = new RegExp(`${name}\\??\\.(${keys.join('|')})\\b`);
   // Returning / passing the whole object hands responsibility to the caller.
-  const escapes = new RegExp(`return\\s+${usage.binding}\\b|\\(\\s*${usage.binding}\\s*[,)]`);
+  const escapes = new RegExp(
+    `return\\s+${name}|\\(\\s*${name}\\s*[,)]|[{,]\\s*[\\w$]+\\s*:\\s*Promise\\.all(Settled)?\\(\\s*\\[[^\\]]*(?<!\\.)${name}\\s*[,\\]]`
+  );
   return re.test(source) || escapes.test(source);
 }
 

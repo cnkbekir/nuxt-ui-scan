@@ -130,6 +130,17 @@ function returnsCall(fn: Node): boolean {
   return returned.some((r) => r.type === 'CallExpression' && !SYNC_METHODS.test(calleeName(r) ?? '.?'));
 }
 
+/** `queryCollection(getBlogCollection(locale))`: the call only picks which collection to read. */
+function namesCollection(call: Node, ancestors: Node[]): boolean {
+  const parent = ancestors.at(-1);
+  return (
+    parent?.type === 'CallExpression' &&
+    parent.callee.type === 'Identifier' &&
+    LOCAL_CONTENT.test(parent.callee.name) &&
+    parent.arguments[0] === call
+  );
+}
+
 /**
  * Whether the async-data handler only computes in memory (sample data, formatting):
  * no await, no I/O-looking call, no Nuxt Content query. Such a handler cannot fail like a request.
@@ -141,12 +152,12 @@ export function handlerKind(u: FetchUsage): 'content' | 'memory' | 'io' | 'caugh
   if (catchesOwnErrors(fn as Node)) return 'caught';
   let content = false;
   let io = false;
-  walkAst(fn as Node, (n) => {
+  walkAst(fn as Node, (n, ancestors) => {
     if (n.type === 'AwaitExpression' && !awaitsLocalContent(n.argument as Node)) io = true;
     if (n.type === 'CallExpression') {
       const name = calleeName(n) ?? '';
       if (LOCAL_CONTENT.test(name.split('.')[0])) content = true;
-      else if (IO_CALL.test(name) && !SYNC_GETTER.test(name)) io = true;
+      else if (IO_CALL.test(name) && !SYNC_GETTER.test(name) && !namesCollection(n, ancestors)) io = true;
     }
   });
   if (content && !io) return 'content'; // queryCollection(…).first() returns the query chain

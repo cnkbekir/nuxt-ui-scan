@@ -3,7 +3,7 @@ import type { AuditContext, ParsedFile } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import type { ElementNode } from '../../core/template.js';
 import { classText, directiveExp, findElements, getDirective, getStaticProp, isTag, templateFiles } from '../../core/template.js';
-import { calleeName, getScriptAst, memoize, walkAst } from '../../core/script.js';
+import { calleeName, getScriptAst, memberName, memoize, walkAst } from '../../core/script.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
 const ID = 'STATES_003';
@@ -28,9 +28,29 @@ const FIXED_CALL = new RegExp(String.raw`^(?:[\w$]+\.)?(?:range|times|Array)\(\s
 
 const FIXED_FACTORIES = new Set(['Array.from', 'Array', 'Object.keys', 'Object.values', 'Object.entries', 'computed']);
 
+/** `[{ … }, …rest]`: at least one entry is written out, so the list always shows something. */
+function hasLiteralEntry(node: Node | null | undefined): boolean {
+  return node?.type === 'ArrayExpression' && node.elements.some((e) => e && e.type !== 'SpreadElement');
+}
+
+const isScreamingConstant = (node: Node) => node.type === 'Identifier' && CONSTANT_NAME.test(node.name);
+
+/** `text.split('')` yields characters or words of a text, and `[…].map(fn)` keeps the length of a fixed list. */
+function isFixedDerivation(node: Node): boolean {
+  if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') return false;
+  const callee = node.callee as Node;
+  if (callee.type !== 'MemberExpression' && callee.type !== 'OptionalMemberExpression') return false;
+  const method = callee.property.type === 'Identifier' ? callee.property.name : '';
+  if (method === 'split') return true;
+  if (!/^(map|sort|reverse|toSorted|toReversed)$/.test(method)) return false;
+  const source = callee.object as Node;
+  return hasLiteralEntry(source) || isScreamingConstant(source) || isFixedDerivation(source);
+}
+
 /** An initializer that can never yield an empty data list: literals, counts, Array.from(…), `cond ? x : []`. */
 function isFixedInit(init: Node | null | undefined): boolean {
   if (!init) return false;
+  if (isFixedDerivation(init)) return true;
   switch (init.type) {
     case 'ArrayExpression':
       return init.elements.length > 0;
@@ -64,6 +84,37 @@ function isFixedInit(init: Node | null | undefined): boolean {
     default:
       return false;
   }
+}
+
+const REACTIVE_WRAPPERS = new Set(['ref', 'shallowRef', 'reactive', 'shallowReactive', 'readonly']);
+
+/** `ref([{ … }])` / `reactive(TEAM_MEMBERS)`: content written in the code. Only fixed while nothing in the file changes it. */
+function isReactiveLiteral(init: Node | null | undefined): boolean {
+  if (init?.type !== 'CallExpression' || !REACTIVE_WRAPPERS.has(calleeName(init) ?? '')) return false;
+  const arg = init.arguments[0];
+  return Boolean(arg) && (hasLiteralEntry(arg) || isScreamingConstant(arg));
+}
+
+/** Whether the file can empty a reactive list: a reassignment to anything but another written-out list, a removal, or a v-model. */
+function canBecomeEmpty(file: ParsedFile, name: string): boolean {
+  const n = name.replace(/\$/g, '\\$');
+  const template = file.template ?? '';
+  if (new RegExp(String.raw`v-model[\w:.-]*=["']${n}(?:\.value)?["']|(?<![\w$.])${n}(?:\.value)?(?:\??\.(?:splice|pop|shift)\(|(?:\.length)?\s*=[^=>])`).test(template)) return true;
+  let empties = false;
+  for (const block of file.scripts) {
+    const ast = getScriptAst(block);
+    if (!ast) continue;
+    walkAst(ast, (node) => {
+      if (node.type === 'AssignmentExpression') {
+        const target = memberName(node.left as Node);
+        if (target === `${name}.length` || target === `${name}.value.length`) empties = true;
+        if ((target === name || target === `${name}.value`) && !hasLiteralEntry(node.right)) empties = true;
+      }
+      if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') return;
+      if (new RegExp(String.raw`^${n}(\.value)?\.(splice|pop|shift)$`).test(memberName(node.callee as Node) ?? '')) empties = true;
+    });
+  }
+  return empties;
 }
 
 interface ScriptFacts {
@@ -102,7 +153,10 @@ const scriptFacts = memoize((file: ParsedFile): ScriptFacts => {
       const topLevel = !ancestors.some((a) => /Function|ObjectMethod|ClassMethod/.test(a.type));
       if (topLevel && node.type === 'VariableDeclarator') {
         if (node.id.type === 'Identifier' && isFixedInit(node.init)) facts.fixed.add(node.id.name);
+        if (node.id.type === 'Identifier' && isReactiveLiteral(node.init) && !canBecomeEmpty(file, node.id.name)) facts.fixed.add(node.id.name);
         if (node.id.type === 'Identifier') facts.declared.add(node.id.name);
+        // const rows = defineModel<Row[]>(): owned by the parent, like a prop.
+        if (node.id.type === 'Identifier' && node.init?.type === 'CallExpression' && calleeName(node.init) === 'defineModel') facts.props.add(node.id.name);
         // const { data: USERS } = await useFetch(…)
         if (node.id.type === 'ObjectPattern') {
           for (const p of node.id.properties) if (p.type === 'ObjectProperty' && p.value.type === 'Identifier') facts.declared.add(p.value.name);
@@ -138,6 +192,8 @@ export const emptyStatePresentRule: Rule = {
         if (!parts || /^[\[{\d'"`]/.test(parts.source)) continue; // literal arrays, ranges, objects
         // range(0, 5), Array(3): a count, not data.
         if (FIXED_CALL.test(parts.source)) continue;
+        // Characters or words of a text; slots forwarded to a wrapped component.
+        if (/\.split\([^()]*\)$/.test(parts.source) || /(^|[\s(])\$slots\b/.test(parts.source)) continue;
         const root = parts.source.split(/[.?[(\s]/)[0];
         // A SCREAMING_CASE name declared here with a dynamic value (`const USERS = ref([])`) is still data.
         if (facts.fixed.has(root) || (CONSTANT_NAME.test(root) && !facts.declared.has(root))) continue;
@@ -145,6 +201,9 @@ export const emptyStatePresentRule: Rule = {
         if (ancestors.some((a) => forParts(a)?.aliases.includes(root))) continue;
         // Lists received as props: the parent that loads the data owns the empty state.
         if (facts.props.has(root)) continue;
+        // mergeParts(message.parts): the same list, prepared for display. byCategory(props.categoryId) looks up other data.
+        const argument = parts.source.match(/^[\w$]+\(\s*([\w$]+)(?:\??\.[\w$]+)*\s*\)$/);
+        if (argument && facts.props.has(argument[1]) && /(?:[^su]s|list|List)\s*\)$/.test(parts.source)) continue;
         if (isDecorative(el, ancestors)) continue;
         lists++;
         const guarded =

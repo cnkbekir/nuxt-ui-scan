@@ -1,6 +1,8 @@
-import type { AuditContext } from '../../types/context.js';
+import type { Node } from '@babel/types';
+import type { AuditContext, ParsedFile } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import { directiveExp, findComponent, findElements, getEvent, isTag, templateFiles } from '../../core/template.js';
+import { getScriptAst, memberName, memoize, walkAst } from '../../core/script.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
 const ID = 'INTERACTION_005';
@@ -8,6 +10,83 @@ const DESTRUCTIVE = /\b(delete|remove|destroy|purge)\w*\s*\(/i;
 // Clearing local UI state (a picked file, a toast, a filter chip) needs no confirmation.
 const LOCAL_UI = /\bremove(Files?|Toasts?|Tags?|Chips?|Filters?|Attachments?|Uploads?)\b/;
 const CONFIRM = /\bconfirm\s*\(|useOverlay\s*\(|\.open\s*\(/;
+/** State that outlives the page: removing an entry from it is a real deletion. */
+const PERSISTED = /\buse(?:Local|Session)?Storage(?:Async)?\b|\buseIDBKeyval\b|\buseCookie\b|\b(?:local|session)Storage\b|\bpersist\b/;
+const READS = new Set(['filter', 'find', 'findIndex', 'indexOf', 'includes', 'some', 'every', 'map', 'slice', 'concat', 'nextTick']);
+const REMOVES = new Set(['splice', 'pop', 'shift']);
+
+const functionsOf = memoize((file: ParsedFile): Map<string, Node> => {
+  const fns = new Map<string, Node>();
+  for (const block of file.scripts) {
+    const ast = getScriptAst(block);
+    if (!ast) continue;
+    walkAst(ast, (node) => {
+      if (node.type === 'FunctionDeclaration' && node.id) fns.set(node.id.name, node);
+      if (
+        node.type === 'VariableDeclarator' &&
+        node.id.type === 'Identifier' &&
+        (node.init?.type === 'ArrowFunctionExpression' || node.init?.type === 'FunctionExpression')
+      ) {
+        fns.set(node.id.name, node.init);
+      }
+    });
+  }
+  return fns;
+});
+
+/** `editor.chain().focus().unsetLink().run()`: a Tiptap command, which the editor's own history can undo. */
+function isEditorCommand(node: Node): boolean {
+  let cur: Node = node;
+  while (cur.type === 'CallExpression' || cur.type === 'OptionalCallExpression') {
+    const callee = cur.callee as Node;
+    if (callee.type !== 'MemberExpression' && callee.type !== 'OptionalMemberExpression') return false;
+    if (callee.property.type === 'Identifier' && callee.property.name === 'chain') return true;
+    cur = callee.object as Node;
+  }
+  return false;
+}
+
+/**
+ * Whether a handler only takes an entry out of a list held in memory (a form row, an option, a cart line): nothing is
+ * deleted until the user saves. Any call it cannot account for (a request, a store action, a router visit) counts as real.
+ */
+function removesLocallyOnly(file: ParsedFile, name: string, seen: string[] = []): boolean {
+  const fn = functionsOf(file).get(name) as any;
+  if (!fn || fn.async || seen.includes(name)) return false;
+  let local = true;
+  let removes = false;
+  walkAst(fn.body, (node) => {
+    if (!local) return;
+    if (node.type === 'AwaitExpression' || node.type === 'ImportExpression' || node.type === 'NewExpression') local = false;
+    // window.location.href = '/account/delete' leaves the page.
+    if (node.type === 'AssignmentExpression' && /\blocation\b/.test(memberName(node.left as Node) ?? '')) local = false;
+    if (node.type === 'AssignmentExpression' || (node.type === 'UnaryExpression' && node.operator === 'delete')) removes = true;
+    if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') return;
+    if (isEditorCommand(node)) {
+      removes = true;
+      return;
+    }
+    const callee = node.callee as Node;
+    if (callee.type === 'Identifier') {
+      const arg = node.arguments[0];
+      if (/^\$?emits?$/.test(callee.name) && arg?.type === 'StringLiteral' && /^(update|change)\b/.test(arg.value)) removes = true;
+      else if (callee.name === 'nextTick') return;
+      else if (removesLocallyOnly(file, callee.name, [...seen, name])) removes = true;
+      else local = false;
+      return;
+    }
+    const method = (callee as any).property?.name as string | undefined;
+    if (method && REMOVES.has(method)) removes = true;
+    else if (!method || !READS.has(method)) local = false;
+  });
+  return local && removes;
+}
+
+/** Only a handler that is one plain call: `removeRow(i), deleteOnServer(id)` may do more. */
+function isLocalRemoval(file: ParsedFile, scriptText: string, handler: string): boolean {
+  const name = handler.match(/^\s*(?:\([^)]*\)\s*=>\s*)?([\w$]+)\s*(?:\([^;()]*\)\s*)?;?\s*$/)?.[1];
+  return Boolean(name) && !PERSISTED.test(scriptText) && removesLocallyOnly(file, name!);
+}
 
 export const modalConfirmationRule: Rule = {
   id: ID,
@@ -28,6 +107,7 @@ export const modalConfirmationRule: Rule = {
         const handler = directiveExp(getEvent(el, 'click'));
         if (!handler || !DESTRUCTIVE.test(`${handler}(`) || LOCAL_UI.test(handler)) continue;
         if (ancestors.some((a) => isTag(a, 'UFileUpload'))) continue;
+        if (isLocalRemoval(file, scriptText, handler)) continue;
         destructiveButtons++;
         if (fileConfirms) continue;
         violations.push(elementViolation(file, el, 'Ask for confirmation first (e.g. a <UModal> or useOverlay()), and offer undo when possible.'));
