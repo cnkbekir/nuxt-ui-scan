@@ -85,4 +85,7 @@ All rules and core utilities must have corresponding Vitest unit tests in `tests
 ```bash
 pnpm test
 pnpm build
+pnpm test:package
 ```
+
+`pnpm test:package` (`scripts/smoke-package.mjs`) packs the build, installs the tarball in an empty project and runs the CLI, MCP server, ESLint plugin, Nuxt module and library. The package supports Node 18 but Vitest 4 needs Node 20, so CI runs the unit tests on 20/22 and only this script on 18 (job `package-node-18`): it is the only Node 18 check, so add new entry points to it. Vitest 5 drops Node 20.
