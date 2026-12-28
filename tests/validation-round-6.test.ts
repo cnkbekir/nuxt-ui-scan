@@ -144,7 +144,7 @@ describe('INTERACTION_005 inline confirmation and draft maps', () => {
 
 describe('PRODUCTION_002 server routes of a layer', () => {
   it('allows a third-party API there, not in the layer client code', async () => {
-    const call = "export default () => $fetch('https://ungh.cc/repos/nuxt/ui')";
+    const call = "export default () => $fetch('https://api.acme.dev/repos/nuxt/ui')";
     expect((await run(noHardcodedUrlsRule, { 'layers/core/server/api/repo.get.ts': call })).violations).toHaveLength(0);
     expect((await run(noHardcodedUrlsRule, { 'layers/core/app/composables/useRepo.ts': call })).violations).toHaveLength(1);
     expect((await run(noHardcodedUrlsRule, { 'layers/core/server/api/repo.get.ts': "export default () => $fetch('http://localhost:3001/x')" })).violations).toHaveLength(1);

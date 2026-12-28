@@ -24,6 +24,8 @@ const IGNORED_DOMAINS = [
   'dashboard-template.nuxt.dev',
   'registry.npmjs.org',
   'registry.npmjs.com',
+  // UnJS's public read-only mirror of the GitHub API.
+  'ungh.cc',
 ];
 
 /**
@@ -65,10 +67,16 @@ function isIgnored(url: string): boolean {
 /** Fetch calls and base-URL options of a script block that carry a literal http(s) URL. */
 const literalUrlNodes = memoize((block: ScriptBlock): Array<{ node: Node; url: string }> => {
   const out: Array<{ node: Node; url: string }> = [];
+  const spread = new Set<string>();
+  const defaults: Array<{ node: Node; url: string; name: string }> = [];
   const ast = getScriptAst(block);
   if (!ast) return out;
-  walkAst(ast, (node) => {
-    if (node.type === 'CallExpression') {
+  walkAst(ast, (node, ancestors) => {
+    if (node.type === 'SpreadElement' && node.argument.type === 'Identifier') {
+      // { ...defaults, ...options }: something after the spread can override it.
+      const object = ancestors.at(-1);
+      if (object?.type === 'ObjectExpression' && object.properties.at(-1) !== node) spread.add(node.argument.name);
+    } else if (node.type === 'CallExpression') {
       const name = calleeName(node);
       if (!name || !FETCHERS.test(name)) return;
       const url = literalUrl(node.arguments[0] as Node);
@@ -77,9 +85,15 @@ const literalUrlNodes = memoize((block: ScriptBlock): Array<{ node: Node; url: s
       const key = node.key.type === 'Identifier' ? node.key.name : node.key.type === 'StringLiteral' ? node.key.value : '';
       if (!BASE_URL_KEYS.has(key)) return;
       const url = literalUrl(node.value as Node);
-      if (url) out.push({ node, url });
+      if (!url) return;
+      const owner = ancestors.at(-2);
+      if (owner?.type === 'VariableDeclarator' && owner.id.type === 'Identifier' && /defaults?/i.test(owner.id.name) && LOCAL_HOST.test(hostOf(url) ?? '')) {
+        defaults.push({ node, url, name: owner.id.name });
+      } else out.push({ node, url });
     }
   });
+  // const clientDefaults = { baseURL: 'http://localhost:8000' } under the caller's options: only used on a developer's machine.
+  for (const { name, ...found } of defaults) if (!spread.has(name)) out.push(found);
   return out;
 });
 

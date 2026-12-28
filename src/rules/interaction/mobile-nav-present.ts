@@ -12,6 +12,22 @@ const scrollsSideways = (classes: string) => /\boverflow-x-auto\b/.test(classes)
 
 const HIDDEN_ON_SMALL = /(?:^|[\s'"`])(?:max-\w+:)?hidden\b/;
 const hiddenAboveSmall = (e: ElementNode) => /(^|\s)(sm|md|lg|xl):hidden\b/.test(classText(e));
+/** Links that wrap onto a second line on small screens: `class="flex flex-wrap"`, never hidden there. */
+const wraps = (nav: ElementNode, ancestors: ElementNode[]) =>
+  /(?:^|\s)flex-wrap(?=$|\s)/.test(getStaticProp(nav, 'class') ?? '') && ![nav, ...ancestors].some((e) => HIDDEN_ON_SMALL.test(classText(e)));
+
+/** Tabs of a panel (`class="tabs"`, `aria-label="Inspector tabs"`), breadcrumbs, page numbers and a page's own contents are not the site's menu. */
+const isPanelNav = (nav: ElementNode) =>
+  /(?:^|\s)tabs(?=$|\s)/.test(getStaticProp(nav, 'class') ?? '') || /\b(?:tabs?|breadcrumbs?|pagination|on this page|table of contents)\b/i.test(getStaticProp(nav, 'aria-label') ?? '');
+
+/** A drawing of a menu (a product mockup): it has buttons or links, and none of them does or opens anything. */
+function isMockup(nav: ElementNode): boolean {
+  const inside = findElements(nav, () => true).map(({ el }) => el);
+  const controls = inside.filter((e) => isTag(e, 'a', 'button'));
+  if (controls.length === 0 || inside.some((e) => e.tag === 'slot' || /[A-Z-]/.test(e.tag))) return false;
+  return controls.every((e) => !getProp(e, 'href') && !e.props.some((p: any) => p.type === 7 && (p.name === 'on' || (p.name === 'bind' && !p.arg))));
+}
+
 /** Parts of a link or button that take no room of their own in the bar. */
 const PARTS = ['UIcon', 'Icon', 'UBadge', 'UAvatar', 'UKbd', 'UTooltip', 'ClientOnly'];
 
@@ -55,6 +71,9 @@ function firstSiteNav(ctx: AuditContext) {
         !ancestors.some((a) => isTag(a, 'footer', 'UFooter')) &&
         getStaticProp(e, 'role') !== 'tablist' &&
         !scrollsSideways(classText(e)) &&
+        !wraps(e, ancestors) &&
+        !isPanelNav(e) &&
+        !isMockup(e) &&
         !fitsSmallScreens(e, ancestors)
     );
     if (found) return { file, el: found.el };

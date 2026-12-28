@@ -102,7 +102,7 @@ describe('INTERACTION_004 breadcrumbs for nested pages (suggestion)', () => {
   it('ignores components/pages/ and sign-in pages, and accepts the project\'s own breadcrumb', async () => {
     const own = { 'app/components/pages/auth/fields/Login.vue': sfc('<div />'), 'app/pages/auth/reset/[token].vue': sfc('<div />') };
     expect((await run(breadcrumbNavPresentRule, own)).notApplicable).toBe(true);
-    const deep = { 'pages/settings/team/members.vue': sfc('<div />') };
+    const deep = { 'pages/settings/team/members.vue': sfc('<h1>Team</h1>') };
     expect((await run(breadcrumbNavPresentRule, { ...deep, 'components/PageHeader.vue': sfc('<VBreadcrumbs :items="items" />') })).passed).toBe(true);
     expect((await run(breadcrumbNavPresentRule, { ...deep, ...own })).violations[0].filePath).toMatch(/pages\/settings\/team\/members\.vue$/);
   });
@@ -113,7 +113,7 @@ describe('INTERACTION_004 breadcrumbs for nested pages (suggestion)', () => {
 
   it('passes when UBreadcrumb exists and suggests otherwise', async () => {
     expect((await run(breadcrumbNavPresentRule, { 'pages/settings/team/members.vue': sfc('<UBreadcrumb :items="items" />') })).passed).toBe(true);
-    expect((await run(breadcrumbNavPresentRule, { 'pages/settings/team/members.vue': sfc('<div />') })).passed).toBe(false);
+    expect((await run(breadcrumbNavPresentRule, { 'pages/settings/team/members.vue': sfc('<h1>Team</h1>') })).passed).toBe(false);
   });
 });
 

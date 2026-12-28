@@ -18,6 +18,8 @@ const META_PATTERNS = [
   'resources/views/**/*.blade.php',
   // Rails + Inertia (inertia_rails): the shell is an ERB layout.
   'app/views/layouts/**/*.html.erb',
+  // Flask, FastAPI, Django: the shell that loads the built app is a template of the backend.
+  '{app/,}templates/*.html',
   '**/*.css',
   'public/**/*',
   'src/public/**/*',

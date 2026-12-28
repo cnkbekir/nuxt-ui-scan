@@ -213,6 +213,31 @@ function collectAsyncNames(file: ParsedFile, awaitingOnly: boolean): Set<string>
   return names;
 }
 
+/** Functions of a file by name: declarations and functions assigned to a variable. */
+export const functionsOf = memoize((file: ParsedFile): Map<string, Node> => {
+  const fns = new Map<string, Node>();
+  for (const block of file.scripts) {
+    const ast = getScriptAst(block);
+    if (!ast) continue;
+    walkAst(ast, (node) => {
+      if (node.type === 'FunctionDeclaration' && node.id) fns.set(node.id.name, node);
+      if (
+        node.type === 'VariableDeclarator' &&
+        node.id.type === 'Identifier' &&
+        (node.init?.type === 'ArrowFunctionExpression' || node.init?.type === 'FunctionExpression')
+      ) {
+        fns.set(node.id.name, node.init);
+      }
+    });
+  }
+  return fns;
+});
+
+/** The function a template handler runs when it is one plain call: `save`, `save()`, `save(row)`, `() => save(row)`. */
+export function plainCallName(handler: string): string | undefined {
+  return handler.match(/^\s*(?:\([^)]*\)\s*=>\s*)?([\w$]+)\s*(?:\([^;()]*\)\s*)?;?\s*$/)?.[1];
+}
+
 /** Concatenated script source of a file (all blocks). */
 export function scriptSource(file: ParsedFile): string {
   return file.scripts.map((b) => b.content).join('\n');

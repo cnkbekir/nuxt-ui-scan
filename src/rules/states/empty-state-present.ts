@@ -2,7 +2,7 @@ import type { Node } from '@babel/types';
 import type { AuditContext, ParsedFile } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import type { ElementNode } from '../../core/template.js';
-import { classText, directiveExp, findElements, getDirective, getProp, getStaticProp, hasSlot, isTag, templateFiles } from '../../core/template.js';
+import { classText, directiveExp, findElements, getDirective, getEvent, getProp, getStaticProp, hasProp, hasSlot, isTag, templateFiles } from '../../core/template.js';
 import { calleeName, getScriptAst, memberName, memoize, walkAst } from '../../core/script.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
@@ -52,6 +52,26 @@ function readsOnlyItsParameters(fn: Node | undefined): boolean {
   return own;
 }
 
+/** `list.slice(0, 5)`: the first entries of a list are there whenever the list has any. */
+function keepsFirst(call: Node): boolean {
+  const [from, to] = (call as any).arguments as Node[];
+  return from?.type === 'NumericLiteral' && from.value === 0 && ((to?.type === 'NumericLiteral' && to.value > 0) || (to !== undefined && isScreamingConstant(to)));
+}
+
+/** `Array.from({ length: 12 }, create)` or `{ length: PAGE_SIZE }`: as many entries as the code says. */
+function isCountedList(node: Node): boolean {
+  if (node.type !== 'CallExpression' || calleeName(node) !== 'Array.from') return false;
+  const arg = node.arguments[0];
+  return (
+    arg?.type === 'ObjectExpression' &&
+    arg.properties.some(
+      (p) =>
+        p.type === 'ObjectProperty' && p.key.type === 'Identifier' && p.key.name === 'length' &&
+        ((p.value.type === 'NumericLiteral' && p.value.value > 0) || isScreamingConstant(p.value as Node))
+    )
+  );
+}
+
 /** `text.split('')` yields characters or words of a text, and `[…].map(fn)` keeps the length of a fixed list. */
 function isFixedDerivation(node: Node): boolean {
   if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') return false;
@@ -62,8 +82,8 @@ function isFixedDerivation(node: Node): boolean {
   const source = callee.object as Node;
   // PRESETS.filter((p) => p.group === 'calendar'): the same entries on every render.
   if (method === 'filter') return isScreamingConstant(source) && readsOnlyItsParameters(node.arguments[0] as Node);
-  if (!/^(map|sort|reverse|toSorted|toReversed)$/.test(method)) return false;
-  return hasLiteralEntry(source) || isScreamingConstant(source) || isFixedDerivation(source);
+  if (method === 'slice' ? !keepsFirst(node) : !/^(map|sort|reverse|toSorted|toReversed)$/.test(method)) return false;
+  return hasLiteralEntry(source) || isScreamingConstant(source) || isCountedList(source) || isFixedDerivation(source);
 }
 
 /** An initializer that can never yield an empty data list: literals, counts, Array.from(…), `cond ? x : []`. */
@@ -107,12 +127,15 @@ function isFixedInit(init: Node | null | undefined): boolean {
 
 const REACTIVE_WRAPPERS = new Set(['ref', 'shallowRef', 'reactive', 'shallowReactive', 'readonly']);
 
-/** `ref([{ … }])` / `reactive(TEAM_MEMBERS)`: content written in the code. Only fixed while nothing in the file changes it. */
+/** `ref([{ … }])` / `reactive(TEAM_MEMBERS)` / `ref(Array.from({ length: 12 }, create))`: content written in the code. Only fixed while nothing in the file changes it. */
 function isReactiveLiteral(init: Node | null | undefined): boolean {
   if (init?.type !== 'CallExpression' || !REACTIVE_WRAPPERS.has(calleeName(init) ?? '')) return false;
   const arg = init.arguments[0];
-  return Boolean(arg) && (hasLiteralEntry(arg) || isScreamingConstant(arg));
+  return Boolean(arg) && isWrittenOut(arg);
 }
+
+/** A list value that always has entries: `[first, …]`, a constant, a counted list, or the first or mapped entries of one. */
+const isWrittenOut = (node: Node): boolean => hasLiteralEntry(node) || isScreamingConstant(node) || isCountedList(node) || isFixedDerivation(node);
 
 /** Whether the file can empty a reactive list: a reassignment to anything but another written-out list, a removal, or a v-model. */
 function canBecomeEmpty(file: ParsedFile, name: string): boolean {
@@ -127,7 +150,7 @@ function canBecomeEmpty(file: ParsedFile, name: string): boolean {
       if (node.type === 'AssignmentExpression') {
         const target = memberName(node.left as Node);
         if (target === `${name}.length` || target === `${name}.value.length`) empties = true;
-        if ((target === name || target === `${name}.value`) && !hasLiteralEntry(node.right)) empties = true;
+        if ((target === name || target === `${name}.value`) && !isWrittenOut(node.right)) empties = true;
       }
       if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') return;
       if (new RegExp(String.raw`^${n}(\.value)?\.(splice|pop|shift)$`).test(memberName(node.callee as Node) ?? '')) empties = true;
@@ -178,8 +201,11 @@ function chainRoot(node: Node | null | undefined): string | undefined {
   return cur?.type === 'Identifier' ? cur.name : undefined;
 }
 
-/** `computed(() => props.sites.map(toItem))`: as many entries as the list the parent passed in. */
-function isPropListView(init: Node | null | undefined, props: Set<string>): boolean {
+/**
+ * `computed(() => props.sites.map(toItem))`: as many entries as the list the parent passed in. Also a view of a list
+ * that always has entries: `computed(() => history.value.slice(0, 5))`.
+ */
+function isListView(init: Node | null | undefined, lists: Set<string>): boolean {
   if (init?.type !== 'CallExpression' || calleeName(init) !== 'computed') return false;
   const fn = init.arguments[0];
   if (fn?.type !== 'ArrowFunctionExpression') return false;
@@ -189,14 +215,49 @@ function isPropListView(init: Node | null | undefined, props: Set<string>): bool
   while (cur?.type === 'CallExpression' || cur?.type === 'OptionalCallExpression') {
     const callee = cur.callee as Node;
     if (callee.type !== 'MemberExpression' && callee.type !== 'OptionalMemberExpression') return false;
-    if (callee.property.type !== 'Identifier' || !/^(map|sort|reverse|toSorted|toReversed)$/.test(callee.property.name)) return false;
+    if (callee.property.type !== 'Identifier') return false;
+    if (callee.property.name === 'slice' ? !keepsFirst(cur) : !/^(map|sort|reverse|toSorted|toReversed)$/.test(callee.property.name)) return false;
     mapped = true;
     cur = peelTypes(callee.object as Node);
     // (props.items ?? []).map(…)
     if (cur?.type === 'LogicalExpression') cur = peelTypes(cur.left);
   }
   const root = chainRoot(cur);
-  return mapped && root !== undefined && props.has(root);
+  return mapped && root !== undefined && lists.has(root);
+}
+
+/** Calls that can leave entries out, so the parent's list says nothing about the result. */
+const DROPS_ENTRIES = /^(filter|find|splice|pop|shift|flatMap|reduce|slice)$/;
+
+/**
+ * `computed(() => { const shape = props.schema.shape; …; return Object.entries(shape).map(toField) })`: built from props
+ * alone, entry for entry. The parent that passes the props knows whether there is anything to show.
+ */
+function isBuiltFromProps(init: Node | null | undefined, facts: ScriptFacts): boolean {
+  if (init?.type !== 'CallExpression' || calleeName(init) !== 'computed') return false;
+  const fn = init.arguments[0];
+  if (fn?.type !== 'ArrowFunctionExpression' || fn.body.type !== 'BlockStatement') return false;
+  const returned = fn.body.body.map((s) => (s.type === 'ReturnStatement' ? s.argument : undefined)).find(Boolean) as any;
+  if (returned?.type !== 'CallExpression' || returned.callee.property?.name !== 'map') return false;
+  // What the callback does with an entry does not change how many there are.
+  const callback: Node = returned.arguments[0];
+  let readsProps = false;
+  let onlyProps = true;
+  walkAst(fn.body, (node, ancestors) => {
+    if (node === callback || ancestors.includes(callback)) return;
+    if (node.type === 'CallExpression' || node.type === 'OptionalCallExpression') {
+      const callee = node.callee as any;
+      const method: string = callee.property?.name ?? '';
+      if (DROPS_ENTRIES.test(method) || callee.type === 'Identifier') onlyProps = false;
+    }
+    if (node.type !== 'Identifier') return;
+    const parent = ancestors.at(-1);
+    const isKey = (parent?.type === 'MemberExpression' || parent?.type === 'OptionalMemberExpression') && !parent.computed && parent.property === node;
+    if (isKey) return;
+    if (node.name === 'props') readsProps = true;
+    else if (facts.declared.has(node.name) && !facts.props.has(node.name)) onlyProps = false;
+  });
+  return readsProps && onlyProps;
 }
 
 const scriptFacts = memoize((file: ParsedFile): ScriptFacts => {
@@ -226,7 +287,11 @@ const scriptFacts = memoize((file: ParsedFile): ScriptFacts => {
     });
     for (const s of ast.program.body) {
       if (s.type !== 'VariableDeclaration') continue;
-      for (const d of s.declarations) if (d.id.type === 'Identifier' && isPropListView(d.init, facts.props)) facts.props.add(d.id.name);
+      for (const d of s.declarations) {
+        if (d.id.type !== 'Identifier') continue;
+        if (isListView(d.init, facts.props) || isBuiltFromProps(d.init, facts)) facts.props.add(d.id.name);
+        if (isListView(d.init, facts.fixed)) facts.fixed.add(d.id.name);
+      }
     }
   }
   return facts;
@@ -248,6 +313,31 @@ function wrapperHandlesEmpty(ancestors: ElementNode[], source: string): boolean 
     if (getDirective(el, 'for')) return false;
   }
   return false;
+}
+
+/**
+ * The last entry cannot be removed: the row's remove button is `:disabled="rows.length === 1"` or only there with
+ * `v-if="rows.length > 1"`, so the list never gets to zero.
+ */
+function keepsOneEntry(row: ElementNode, source: string): boolean {
+  if (!/^[\w$.]+$/.test(source)) return false;
+  const length = String.raw`(?<![\w$.])${source.replace(/[$.]/g, '\\$&')}\??\.length\s*`;
+  const last = new RegExp(String.raw`${length}(?:===?\s*1\b|<=\s*1\b|<\s*2\b)`);
+  const more = new RegExp(String.raw`${length}(?:>\s*1\b|>=\s*2\b)`);
+  return (
+    findElements(row, (e) => {
+      if (!/remove|delete|splice/i.test(directiveExp(getEvent(e, 'click')) ?? '')) return false;
+      return last.test(getProp(e, 'disabled')?.value ?? '') || ['if', 'show'].some((d) => more.test(directiveExp(getDirective(e, d)) ?? ''));
+    }).length > 0
+  );
+}
+
+const LIST_PARENTS = new Set(['ul', 'ol', 'dl', 'tbody', 'tr']);
+
+/** The list has a row that is always there: a "Total" line after the `v-for` rows of a <dl>, an "All" entry in a <ul>. */
+function hasPermanentRow(el: ElementNode, parent: ElementNode | undefined): boolean {
+  if (!parent || !LIST_PARENTS.has(parent.tag)) return false;
+  return parent.children.some((c) => c.type === 1 && c !== el && c.tag === el.tag && !hasConditional(c) && !getDirective(c, 'for') && !hasProp(c, 'aria-hidden'));
 }
 
 /** Decorative or optional repeats where "nothing" is the right empty state. */
@@ -286,7 +376,9 @@ export const emptyStatePresentRule: Rule = {
         // mergeParts(message.parts): the same list, prepared for display. byCategory(props.categoryId) looks up other data.
         const argument = parts.source.match(/^[\w$]+\(\s*([\w$]+)(?:\??\.[\w$]+)*\s*\)$/);
         if (argument && facts.props.has(argument[1]) && /(?:[^su]s|list|List)\s*\)$/.test(parts.source)) continue;
-        if (isDecorative(el, ancestors)) continue;
+        if (isDecorative(el, ancestors) || keepsOneEntry(el, parts.source) || hasPermanentRow(el, ancestors.at(-1))) continue;
+        // router.getRoutes(): the route table written in the code.
+        if (/^[\w$]*router\.getRoutes\(\)$/i.test(parts.source)) continue;
         lists++;
         const guarded =
           hasConditional(el) ||

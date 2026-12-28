@@ -15,8 +15,16 @@ const TOKEN_SAFE_WORDS = new Set([
 function onlyThemeTokens(value: string): boolean {
   const rest = value.replace(/var\([^)]*\)/g, ' ').toLowerCase();
   const words = rest.split(/[\s,()/]+/).filter(Boolean);
-  return words.every((w) => TOKEN_SAFE_WORDS.has(w) || /^-?[\d.]+(%|deg|turn)?$/.test(w));
+  // The size of a gradient's dots and lines (`radial-gradient(var(--ui-border) 1px, transparent 1px)`) is part of the drawing.
+  const size = GRADIENT.test(value) ? /^-?[\d.]+(%|deg|turn|px|r?em)?$/ : /^-?[\d.]+(%|deg|turn)?$/;
+  return words.every((w) => TOKEN_SAFE_WORDS.has(w) || size.test(w));
 }
+
+const GRADIENT = /\bgradient\(/i;
+/** Colors that follow the theme: a token, or the text color of the element. */
+const THEME_COLOR = /var\(--|\bcurrentcolor\b/i;
+/** Where a drawn background repeats and sits. They belong to the gradient next to them. */
+const BACKGROUND_LAYOUT = /^background-(size|position|repeat)$/;
 
 /**
  * Layout and rendering properties that have no Tailwind utility and never carry a color, so a class would only be
@@ -36,15 +44,23 @@ function isThemeSafe(style: string): boolean {
     .split(/;(?![^(]*\))/)
     .map((d) => d.trim())
     .filter(Boolean);
+  const drawsGradient = declarations.some((d) => /^background(-image)?\s*:/i.test(d) && GRADIENT.test(d));
   return (
     declarations.length > 0 &&
     declarations.every((d) => {
       if (d.startsWith('--')) return true;
       const [prop = '', value = ''] = d.split(/:(.*)/s);
-      if (NO_UTILITY_PROPS.has(prop.trim().toLowerCase())) return true;
-      return /var\(--/.test(value) && onlyThemeTokens(value);
+      const name = prop.trim().toLowerCase();
+      if (NO_UTILITY_PROPS.has(name) || (drawsGradient && BACKGROUND_LAYOUT.test(name))) return true;
+      return THEME_COLOR.test(value) && onlyThemeTokens(value);
     })
   );
+}
+
+/** The row height a virtual list calculates with: `style="height: 40px"` next to `useVirtualList(items, { itemHeight: 40 })`. */
+function isVirtualRowHeight(file: ParsedFile, style: string): boolean {
+  const px = /^\s*height\s*:\s*(\d+)px\s*;?\s*$/.exec(style)?.[1];
+  return Boolean(px) && file.scripts.some((b) => new RegExp(`\\buseVirtualList\\b[\\s\\S]*\\bitemHeight:\\s*${px}\\b`).test(b.content));
 }
 
 /**
@@ -82,7 +98,7 @@ export const noInlineStylesRule: Rule = {
       const styled = findElements(file.templateAst, (e, ancestors) => getProp(e, 'style')?.kind === 'static' && !inSvgArtwork(ancestors));
       for (const { el } of styled) {
         const style = getProp(el, 'style')!.value ?? '';
-        if (isThemeSafe(style)) continue;
+        if (isThemeSafe(style) || isVirtualRowHeight(file, style)) continue;
         violations.push(elementViolation(file, el, 'Replace the inline style with Tailwind classes (or the component ui prop).', `style="${style}"`));
       }
     }

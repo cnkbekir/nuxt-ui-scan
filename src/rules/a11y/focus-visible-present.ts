@@ -1,7 +1,7 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import type { ElementNode } from '../../core/template.js';
-import { classText, findElements, getStaticProp, normalizeTag, templateFiles } from '../../core/template.js';
+import { classText, findElements, getProp, getStaticProp, normalizeTag, templateFiles } from '../../core/template.js';
 import { scriptSource } from '../../core/script.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
@@ -193,12 +193,25 @@ const LIBRARY_FOCUS_SLOTS: Record<string, string[]> = {
 
 /**
  * Reka UI panels (what shadcn-vue wraps): focused by script when they open, then focus moves to a control inside.
+ * ToastViewport is the same region UToaster draws (`viewport` above): a hotkey focuses it to reach the toasts.
  * TabsContent and ScrollAreaViewport are left out: users tab to those.
  */
 const REKA_PANEL =
-  /^(?:HoverCard|Popover|Dialog|AlertDialog|DropdownMenu|DropdownMenuSub|ContextMenu|ContextMenuSub|Menubar|MenubarSub|Select|Combobox|Tooltip)Content$/;
+  /^(?:(?:HoverCard|Popover|Dialog|AlertDialog|DropdownMenu|DropdownMenuSub|ContextMenu|ContextMenuSub|Menubar|MenubarSub|Select|Combobox|Tooltip)Content|ToastViewport)$/;
 const isRekaPanel = (el: ElementNode, script: string): boolean =>
   REKA_PANEL.test(el.tag) && new RegExp(String.raw`import\s*\{[^}]*\b${el.tag}\b[^}]*\}\s*from\s*['"](?:reka-ui|radix-vue)['"]`).test(script);
+
+/**
+ * Nuxt UI fields that put `class` on a wrapper (their `root` slot) while the focusable control is styled through
+ * `:ui="{ base }"`: an `outline-none` in `class` leaves the control's own focus ring alone. USelect, USelectMenu,
+ * UInputDate and UInputTime put `class` on the control itself, and UInputTags' root is its field.
+ */
+const CLASS_ON_WRAPPER = new Set([
+  'UInput', 'UTextarea', 'UInputNumber', 'UInputMenu', 'UPinInput', 'UCheckbox', 'USwitch', 'USlider', 'UColorPicker', 'UFileUpload',
+]);
+
+const outlineKeptByField = (el: ElementNode): boolean =>
+  CLASS_ON_WRAPPER.has(normalizeTag(el.tag)) && !removesOutline(getProp(el, 'ui')?.value ?? '');
 
 /** Class text of an element without the `:ui` slots that never carry its focus indicator. */
 function focusRelevantClassText(el: ElementNode): string {
@@ -227,7 +240,7 @@ export const focusVisiblePresentRule: Rule = {
       const script = scriptSource(file);
       const offenders = findElements(file.templateAst, (el, ancestors) => {
         const cls = focusRelevantClassText(el);
-        if (!removesOutline(cls) || restoresFocus(cls)) return false;
+        if (!removesOutline(cls) || restoresFocus(cls) || outlineKeptByField(el)) return false;
         // tabindex="-1" targets (skip-link destinations) only receive programmatic focus.
         if (getStaticProp(el, 'tabindex') === '-1') return false;
         if (cannotTakeFocus(el)) return false;
