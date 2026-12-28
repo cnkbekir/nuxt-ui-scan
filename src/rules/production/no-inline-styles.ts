@@ -60,7 +60,7 @@ function isThemeSafe(style: string): boolean {
 /** The row height a virtual list calculates with: `style="height: 40px"` next to `useVirtualList(items, { itemHeight: 40 })`. */
 function isVirtualRowHeight(file: ParsedFile, style: string): boolean {
   const px = /^\s*height\s*:\s*(\d+)px\s*;?\s*$/.exec(style)?.[1];
-  return Boolean(px) && file.scripts.some((b) => new RegExp(`\\buseVirtualList\\b[\\s\\S]*\\bitemHeight:\\s*${px}\\b`).test(b.content));
+  return Boolean(px) && file.scripts.some((b) => /\buseVirtualList\b/.test(b.content) && new RegExp(`\\bitemHeight:\\s*${px}\\b`).test(b.content));
 }
 
 /**

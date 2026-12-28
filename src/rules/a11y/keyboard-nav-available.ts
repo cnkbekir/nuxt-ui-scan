@@ -38,8 +38,12 @@ function keyboardReachableActions(root: Parameters<typeof findElements>[0]): Set
   return actions;
 }
 
-/** `focus = tab.id`, `selected = item`: the whole handler assigns one variable. */
-const ASSIGNMENT = /^\s*([\w$]+)(?:\.value)?\s*=(?!=)\s*([^;]+?)\s*;?\s*$/;
+/** `focus = tab.id`, `selected = item`: the whole handler assigns one variable. Trimmed first, so the pattern stays linear. */
+function assignment(handler: string | undefined): { state: string; value: string } | undefined {
+  const code = (handler ?? '').trim().replace(/;$/, '').trimEnd();
+  const [, state, value] = /^([\w$]+)(?:\.value)?\s*=(?!=)([^;]+)$/.exec(code) ?? [];
+  return state ? { state, value: value.trim() } : undefined;
+}
 
 /**
  * State that a list of keyboard-reachable buttons sets, one value per button:
@@ -49,8 +53,8 @@ function stateSetByButtonList(root: Parameters<typeof findElements>[0]): Set<str
   const states = new Set<string>();
   for (const { el, ancestors } of findElements(root, (e) => isTag(e, 'button', 'UButton'))) {
     if (getStaticProp(el, 'tabindex') === '-1' || getStaticProp(el, 'disabled') !== undefined) continue;
-    const [, state, value] = ASSIGNMENT.exec(directiveExp(getEvent(el, 'click')) ?? '') ?? [];
-    if (!state) continue;
+    const { state, value } = assignment(directiveExp(getEvent(el, 'click'))) ?? {};
+    if (!state || !value) continue;
     const aliases = [el, ...ancestors].flatMap((a) => directiveExp(getDirective(a, 'for'))?.split(/\s(?:in|of)\s/)[0].match(/[\w$]+/g) ?? []);
     if (aliases.includes(value.split('.')[0]) && /^[\w$.]+$/.test(value)) states.add(state);
   }
@@ -186,7 +190,7 @@ export const keyboardNavAvailableRule: Rule = {
         if (isMouseOnlyConvenience(el, click as any, ancestors)) return false;
         if (containsInteractive(el)) return false;
         if (reachable.has(normalize(directiveExp(click)!))) return false;
-        const state = ASSIGNMENT.exec(directiveExp(click)!)?.[1];
+        const state = assignment(directiveExp(click))?.state;
         if (state && listed.has(state)) return false;
         if (offeredInMenu(file, directiveExp(click)!, ancestors.at(-1))) return false;
         const focusable = hasProp(el, 'tabindex');

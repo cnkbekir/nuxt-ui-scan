@@ -66,7 +66,7 @@ const overlayStates = memoize((file: ParsedFile): Set<string> => {
     if (!name) continue;
     states.add(name);
     for (const block of file.scripts) {
-      const computed = new RegExp(`\\bconst\\s+${name.replace(/\$/g, '\\$')}\\s*=\\s*computed(?:<[^(]*>)?\\(\\s*(?:\\{\\s*get:?\\s*)?\\(\\)\\s*=>\\s*(?:!!\\s*|Boolean\\(\\s*)?([\\w$]+)\\.value\\b`).exec(block.content);
+      const computed = new RegExp(`\\bconst\\s+${name.replace(/\$/g, '\\$')}\\s*=\\s*computed(?:<[^(=]*>)?\\(\\s*(?:\\{\\s*get:?\\s*)?\\(\\)\\s*=>\\s*(?:!!\\s*|Boolean\\(\\s*)?([\\w$]+)\\.value\\b`).exec(block.content);
       if (computed) states.add(computed[1]);
     }
   }

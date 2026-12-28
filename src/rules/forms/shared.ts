@@ -126,6 +126,9 @@ const componentUses = memoize((file: ParsedFile): Array<{ tag: string; labeled: 
   }));
 });
 
+/** Every identifier-like word in a file's scripts. File names are looked up here and never become part of a pattern. */
+const scriptWords = memoize((file: ParsedFile): Set<string> => new Set(file.scripts.flatMap((b) => b.content.match(/[\w$]+/g) ?? [])));
+
 /** `:model-value="modelValue"` or `v-model="model"`: the control edits the value its component was given. */
 function editsCallerValue(el: ElementNode, script: string): boolean {
   if (/^(props\.)?modelValue$/.test(getProp(el, 'model-value')?.value ?? '')) return true;
@@ -159,7 +162,7 @@ export function isLabeledByCallers(ctx: AuditContext, file: ParsedFile, el: Elem
   const names = new Set(componentNames(file));
   const uses = templateFiles(ctx.vueFiles).flatMap((f) => (f === file ? [] : componentUses(f).filter((u) => names.has(u.tag))));
   if (uses.length > 0) return uses.every((u) => u.labeled);
-  const named = new RegExp(`\\b(${[...names].join('|')})\\b`);
-  const rendered = ctx.packageKind !== 'app' || [...ctx.vueFiles, ...ctx.tsFiles].some((f) => f !== file && f.scripts.some((b) => named.test(b.content)));
+  const isNamed = (f: ParsedFile) => [...names].some((name) => scriptWords(f).has(name));
+  const rendered = ctx.packageKind !== 'app' || [...ctx.vueFiles, ...ctx.tsFiles].some((f) => f !== file && isNamed(f));
   return rendered && editsCallerValue(el, script) && !writesOwnPlaceholder(el, script);
 }

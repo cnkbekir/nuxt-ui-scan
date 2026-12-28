@@ -432,3 +432,27 @@ describe('STATES_005 forms that show the answer', () => {
     expect(await count(successFeedbackPresentRule, form(''), inertia('vee-validate'))).toBe(1);
   });
 });
+
+describe('hostile or unusual input', () => {
+  /** Milliseconds a rule needs for one component. The patterns once took minutes for these. */
+  const time = async (rule: Rule, template: string, script = '') => {
+    const start = performance.now();
+    await count(rule, template, script);
+    return performance.now() - start;
+  };
+  const gap = ' '.repeat(5000);
+
+  it('reads long click handlers and unfinished imports in linear time', async () => {
+    expect(await time(keyboardNavAvailableRule, `<div><div @click="a =${gap};x" /><button @click="a = b${gap};x">A</button></div>`)).toBeLessThan(500);
+    const text = `const text = \`${'import { useForm '.repeat(3000)}\``;
+    expect(await time(successFeedbackPresentRule, '<UForm :state="s" @submit="save" />', text)).toBeLessThan(500);
+  });
+
+  it('takes any file name for a component name', async () => {
+    const field = sfc('<USelect v-model="model" />', 'const model = defineModel()');
+    for (const name of ['Field (', 'Field+*', '[id]', 'Field)|(']) {
+      const files = { [`components/${name}.vue`]: field, 'utils/list.ts': 'export const id = 1' };
+      expect((await run(formFieldLabelingRule, files)).violations, name).toHaveLength(1);
+    }
+  });
+});

@@ -3,7 +3,7 @@ import type { AuditContext, ParsedFile } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import type { ElementNode } from '../../core/template.js';
 import { directiveExp, findElements, getEvent, getProp, hasEvent, isTag, templateFiles } from '../../core/template.js';
-import { functionsOf, memberName, plainCallName, scriptSource, walkAst } from '../../core/script.js';
+import { functionsOf, getScriptAst, memberName, plainCallName, scriptSource, walkAst } from '../../core/script.js';
 import { elementViolation, isNonProductionFile, notApplicable, result } from '../helpers.js';
 
 const ID = 'STATES_005';
@@ -15,8 +15,18 @@ const DONE = /(?:\b(?:sent|submitted|saved|activated|completed|finished)|[a-z](?
 /** `@submit="emits('submit', $event)"`: a form wrapper; the parent saves and gives the feedback. */
 const EMITS = /(^|\W)\$?emits?\s*\(/;
 
+const INERTIA = /^(@inertiajs\/(vue3|inertia-vue3)|laravel-precognition-vue-inertia)$/;
+
 /** Inertia submits are visits: the server answers with a redirect or a page that carries the result. */
-const INERTIA_VISIT = /import\s*\{[^}]*\b(?:useForm|router)\b[^}]*\}\s*from\s*['"](?:@inertiajs\/(?:vue3|inertia-vue3)|laravel-precognition-vue-inertia)['"]/;
+const submitsWithInertia = (file: ParsedFile): boolean =>
+  file.scripts.some((block) =>
+    getScriptAst(block)?.program.body.some(
+      (s) =>
+        s.type === 'ImportDeclaration' &&
+        INERTIA.test(s.source.value) &&
+        s.specifiers.some((x) => x.type === 'ImportSpecifier' && x.imported.type === 'Identifier' && /^(useForm|router)$/.test(x.imported.name))
+    )
+  );
 
 /**
  * The submit handler puts the answer on the page: `result.value = await check(code)` (or a value built from an awaited
@@ -88,7 +98,7 @@ export const successFeedbackPresentRule: Rule = {
       const script = scriptSource(file);
       for (const { el } of findElements(file.templateAst, (e) => isTag(e, 'UForm') && hasEvent(e, 'submit'))) {
         forms++;
-        if (INERTIA_VISIT.test(script) || showsAnswer(file, el)) continue;
+        if (submitsWithInertia(file) || showsAnswer(file, el)) continue;
         if (FEEDBACK.test(script) || usesToastComposable(script) || DONE.test(script) || EMITS.test(directiveExp(getEvent(el, 'submit')) ?? '') || /<UAlert|<u-alert/.test(file.template ?? '')) continue;
         violations.push(elementViolation(file, el, "Tell the user it worked: toast.add({ title: 'Saved', color: 'success' }), redirect, or show a success <UAlert>."));
       }
