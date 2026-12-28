@@ -1,7 +1,9 @@
-import type { AuditContext } from '../../types/context.js';
+import type { Node } from '@babel/types';
+import type { AuditContext, ParsedFile } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import type { ElementNode } from '../../core/template.js';
 import { classText, directiveExp, findElements, getDirective, getEvent, getProp, getStaticProp, hasEvent, hasProp, isTag, normalizeTag, templateFiles } from '../../core/template.js';
+import { calleeName, getScriptAst, memoize, plainCallName, walkAst } from '../../core/script.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
 const ID = 'A11Y_007';
@@ -34,6 +36,64 @@ function keyboardReachableActions(root: Parameters<typeof findElements>[0]): Set
     if (exp) actions.add(normalize(exp));
   }
   return actions;
+}
+
+/** `focus = tab.id`, `selected = item`: the whole handler assigns one variable. Trimmed first, so the pattern stays linear. */
+function assignment(handler: string | undefined): { state: string; value: string } | undefined {
+  const code = (handler ?? '').trim().replace(/;$/, '').trimEnd();
+  const [, state, value] = /^([\w$]+)(?:\.value)?\s*=(?!=)([^;]+)$/.exec(code) ?? [];
+  return state ? { state, value: value.trim() } : undefined;
+}
+
+/**
+ * State that a list of keyboard-reachable buttons sets, one value per button:
+ * `<button v-for="tab in tabs" @click="focus = tab.id">`. Clicking a panel to set the same state is a shortcut for its tab.
+ */
+function stateSetByButtonList(root: Parameters<typeof findElements>[0]): Set<string> {
+  const states = new Set<string>();
+  for (const { el, ancestors } of findElements(root, (e) => isTag(e, 'button', 'UButton'))) {
+    if (getStaticProp(el, 'tabindex') === '-1' || getStaticProp(el, 'disabled') !== undefined) continue;
+    const { state, value } = assignment(directiveExp(getEvent(el, 'click'))) ?? {};
+    if (!state || !value) continue;
+    const aliases = [el, ...ancestors].flatMap((a) => directiveExp(getDirective(a, 'for'))?.split(/\s(?:in|of)\s/)[0].match(/[\w$]+/g) ?? []);
+    if (aliases.includes(value.split('.')[0]) && /^[\w$.]+$/.test(value)) states.add(state);
+  }
+  return states;
+}
+
+/**
+ * Functions the script hands to menu items with the entry they belong to: `{ label: 'View', onSelect: () => view(item) }`.
+ * A literal argument (`open(item, 'fix')`, `select(null)`) makes it another action.
+ */
+const menuActions = memoize((file: ParsedFile): Map<string, number> => {
+  const actions = new Map<string, number>();
+  for (const block of file.scripts) {
+    const ast = getScriptAst(block);
+    if (!ast) continue;
+    walkAst(ast, (n) => {
+      if (n.type !== 'ObjectProperty' && n.type !== 'ObjectMethod') return;
+      if (n.key.type !== 'Identifier' || !/^(onSelect|onClick|click)$/.test(n.key.name)) return;
+      const fn = n.type === 'ObjectMethod' ? n : n.value;
+      if (fn.type !== 'ArrowFunctionExpression' && fn.type !== 'FunctionExpression' && fn.type !== 'ObjectMethod') return;
+      let call: Node | null | undefined = fn.body;
+      if (call.type === 'BlockStatement') {
+        const [only, more]: Node[] = call.body;
+        call = more ? undefined : only?.type === 'ExpressionStatement' ? only.expression : only?.type === 'ReturnStatement' ? only.argument : undefined;
+      }
+      if (call?.type !== 'CallExpression') return;
+      const name = calleeName(call);
+      if (name && call.arguments.every((a) => a.type === 'Identifier' || a.type === 'MemberExpression')) actions.set(name, call.arguments.length);
+    });
+  }
+  return actions;
+});
+
+/** `@click="view(item)"` on a row whose <UDropdownMenu> offers the same `view(item)` to keyboard users. */
+function offeredInMenu(file: ParsedFile, handler: string, siblings: ElementNode | undefined): boolean {
+  const name = plainCallName(handler);
+  if (!name || !siblings || findElements(siblings, (e) => isTag(e, 'UDropdownMenu')).length === 0) return false;
+  const args = handler.match(/\(([^()]*)\)\s*;?\s*$/)?.[1].trim() ?? '';
+  return menuActions(file).get(name) === (args ? args.split(',').length : 0);
 }
 
 /**
@@ -119,6 +179,7 @@ export const keyboardNavAvailableRule: Rule = {
 
     for (const file of files) {
       const reachable = keyboardReachableActions(file.templateAst);
+      const listed = stateSetByButtonList(file.templateAst);
       const offenders = findElements(file.templateAst, (el, ancestors) => {
         if (!STATIC_TAGS.has(el.tag)) return false;
         const click = getEvent(el, 'click');
@@ -129,6 +190,9 @@ export const keyboardNavAvailableRule: Rule = {
         if (isMouseOnlyConvenience(el, click as any, ancestors)) return false;
         if (containsInteractive(el)) return false;
         if (reachable.has(normalize(directiveExp(click)!))) return false;
+        const state = assignment(directiveExp(click))?.state;
+        if (state && listed.has(state)) return false;
+        if (offeredInMenu(file, directiveExp(click)!, ancestors.at(-1))) return false;
         const focusable = hasProp(el, 'tabindex');
         const keyboard = hasEvent(el, 'keydown', 'keyup', 'keypress');
         return !(focusable && keyboard);

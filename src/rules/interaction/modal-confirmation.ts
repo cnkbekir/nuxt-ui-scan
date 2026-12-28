@@ -3,37 +3,25 @@ import type { AuditContext, ParsedFile } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import type { ElementNode } from '../../core/template.js';
 import { directiveExp, findComponent, findElements, getDirective, getEvent, isTag, templateFiles } from '../../core/template.js';
-import { getScriptAst, memberName, memoize, walkAst } from '../../core/script.js';
+import { functionsOf, memberName, plainCallName, walkAst } from '../../core/script.js';
 import { elementViolation, notApplicable, result } from '../helpers.js';
 
 const ID = 'INTERACTION_005';
 const DESTRUCTIVE = /\b(delete|remove|destroy|purge)\w*\s*\(/i;
 // Clearing local UI state (a picked file, a toast, a filter chip) needs no confirmation.
 const LOCAL_UI = /\bremove(Files?|Toasts?|Tags?|Chips?|Filters?|Attachments?|Uploads?)\b/;
+/**
+ * Taking an entry off a list the user put it on (favorites, a cart, a comparison) leaves the entry itself alone and is
+ * undone with the same toggle. `removeFromTeam()` or `removeFromProject()` takes something away from people.
+ */
+const LEAVES_LIST = /\bremove(?:Item|Product)?From(?:\w*List|Favou?rites?|Cart|Basket|Compar(?:e|ison)|Bookmarks?|Queue|Selection)\b/i;
+/** `cache.removeLayer(id)`, `queryCache.remove(key)`: a cached copy, which the next request brings back. */
+const EVICTS_CACHE = /(?:^|[^\w$])\$?(?:\w+C|c)ache\.(?:remove|delete|evict)\w*\s*\(/;
 const CONFIRM = /\bconfirm\s*\(|useOverlay\s*\(|\.open\s*\(/;
 /** State that outlives the page: removing an entry from it is a real deletion. */
 const PERSISTED = /\buse(?:Local|Session)?Storage(?:Async)?\b|\buseIDBKeyval\b|\buseCookie\b|\b(?:local|session)Storage\b|\bpersist\b/;
 const READS = new Set(['filter', 'find', 'findIndex', 'indexOf', 'includes', 'some', 'every', 'map', 'slice', 'concat', 'nextTick']);
 const REMOVES = new Set(['splice', 'pop', 'shift']);
-
-const functionsOf = memoize((file: ParsedFile): Map<string, Node> => {
-  const fns = new Map<string, Node>();
-  for (const block of file.scripts) {
-    const ast = getScriptAst(block);
-    if (!ast) continue;
-    walkAst(ast, (node) => {
-      if (node.type === 'FunctionDeclaration' && node.id) fns.set(node.id.name, node);
-      if (
-        node.type === 'VariableDeclarator' &&
-        node.id.type === 'Identifier' &&
-        (node.init?.type === 'ArrowFunctionExpression' || node.init?.type === 'FunctionExpression')
-      ) {
-        fns.set(node.id.name, node.init);
-      }
-    });
-  }
-  return fns;
-});
 
 /** `editor.chain().focus().unsetLink().run()`: a Tiptap command, which the editor's own history can undo. */
 function isEditorCommand(node: Node): boolean {
@@ -85,7 +73,7 @@ function removesLocallyOnly(file: ParsedFile, name: string, seen: string[] = [])
 
 /** Only a handler that is one plain call: `removeRow(i), deleteOnServer(id)` may do more. */
 function isLocalRemoval(file: ParsedFile, scriptText: string, handler: string): boolean {
-  const name = handler.match(/^\s*(?:\([^)]*\)\s*=>\s*)?([\w$]+)\s*(?:\([^;()]*\)\s*)?;?\s*$/)?.[1];
+  const name = plainCallName(handler);
   return Boolean(name) && !PERSISTED.test(scriptText) && removesLocallyOnly(file, name!);
 }
 
@@ -123,6 +111,7 @@ export const modalConfirmationRule: Rule = {
       for (const { el, ancestors } of findElements(file.templateAst, (e) => isTag(e, 'UButton', 'button', 'UDropdownMenu'))) {
         const handler = directiveExp(getEvent(el, 'click'));
         if (!handler || !DESTRUCTIVE.test(`${handler}(`) || LOCAL_UI.test(handler)) continue;
+        if (LEAVES_LIST.test(handler) || EVICTS_CACHE.test(handler)) continue;
         if (ancestors.some((a) => isTag(a, 'UFileUpload'))) continue;
         if (isLocalRemoval(file, scriptText, handler) || deletesFromLocalMap(scriptText, handler)) continue;
         destructiveButtons++;

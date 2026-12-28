@@ -12,7 +12,7 @@ jobs:
 
     strategy:
       matrix:
-        node-version: [18.x, 20.x, 22.x]
+        node-version: [20.x, 22.x]
 
     steps:
       - uses: actions/checkout@v4
@@ -36,6 +36,32 @@ jobs:
 
       - name: Run unit tests
         run: pnpm test
+
+  # The package supports Node 18, Vitest 4 needs Node 20: build on 22, then install and run the packed package on 18.
+  package-node-18:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'pnpm'
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18.x
+
+      - name: Install the packed package and run every entry point
+        run: node scripts/smoke-package.mjs
 
   # Runs the GitHub Action from this checkout, with the CLI built from this commit, on the docs site (a Nuxt UI app).
   action:

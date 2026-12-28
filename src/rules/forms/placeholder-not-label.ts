@@ -2,7 +2,7 @@ import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import { findElements, hasProp, isTag, templateFiles } from '../../core/template.js';
 import { elementViolation, result } from '../helpers.js';
-import { hasAccessibleLabel, isFormControl, labelTargets, SEGMENTED_INPUT_TAGS } from './shared.js';
+import { hasAccessibleLabel, isFormControl, isLabeledByCallers, labelTargets, SEGMENTED_INPUT_TAGS } from './shared.js';
 
 const ID = 'FORMS_006';
 
@@ -20,7 +20,7 @@ export const placeholderNotLabelRule: Rule = {
       const labelIds = labelTargets(file.templateAst);
       const controls = findElements(file.templateAst, (el) => isFormControl(el) && !isTag(el, ...SEGMENTED_INPUT_TAGS) && hasProp(el, 'placeholder'));
       for (const { el, ancestors } of controls) {
-        if (hasAccessibleLabel(el, ancestors, labelIds)) continue;
+        if (hasAccessibleLabel(el, ancestors, labelIds) || isLabeledByCallers(ctx, file, el, ancestors)) continue;
         violations.push(
           elementViolation(
             file,

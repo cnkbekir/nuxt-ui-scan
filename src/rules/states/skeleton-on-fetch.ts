@@ -2,8 +2,8 @@ import type { CallExpression, Node } from '@babel/types';
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import { nodeViolation, notApplicable, result } from '../helpers.js';
-import { findElements } from '../../core/template.js';
-import { findFetchUsages, onlyFeedsOnDemandUi, readsKey, type FetchUsage } from './fetch.js';
+import { directiveExp, findElements, getDirective } from '../../core/template.js';
+import { findFetchUsages, identPattern, onlyFeedsOnDemandUi, readsKey, type FetchUsage } from './fetch.js';
 import { handlerKind } from './error-state-handled.js';
 
 const ID = 'STATES_001';
@@ -94,6 +94,36 @@ function placeholderDefault(u: FetchUsage): boolean {
   return isFixedList(peel(defaultReturn(u.call)));
 }
 
+/**
+ * A composable's request with `immediate: false` does not run while the page renders: the caller starts it with the
+ * returned `execute` and can await it. A component that starts its own request still shows its loading state.
+ */
+function startedByCaller(u: FetchUsage): boolean {
+  if (u.file.relativePath.endsWith('.vue')) return false;
+  return u.call.arguments.some(
+    (a) =>
+      a.type === 'ObjectExpression' &&
+      a.properties.some((p) => p.type === 'ObjectProperty' && p.key.type === 'Identifier' && p.key.name === 'immediate' && p.value.type === 'BooleanLiteral' && !p.value.value)
+  );
+}
+
+/**
+ * An optional extra that only runs in the browser (`server: false`) and draws nothing at all without its data: the
+ * component's one root element is `v-if="commit"`. A placeholder would flash and vanish for everybody who has none.
+ */
+function isOptionalExtra(u: FetchUsage): boolean {
+  if (!u.file.templateAst || !u.dataLocal || /(^|\/)(pages|layouts)\//.test(u.file.relativePath)) return false;
+  const clientOnly = u.call.arguments.some(
+    (a) =>
+      a.type === 'ObjectExpression' &&
+      a.properties.some((p) => p.type === 'ObjectProperty' && p.key.type === 'Identifier' && p.key.name === 'server' && p.value.type === 'BooleanLiteral' && !p.value.value)
+  );
+  const roots = u.file.templateAst.children.filter((c) => c.type === 1 || c.type === 5 || (c.type === 2 && c.content.trim() !== ''));
+  if (!clientOnly || roots.length !== 1 || roots[0].type !== 1) return false;
+  const condition = directiveExp(getDirective(roots[0], 'if')) ?? '';
+  return new RegExp(`^\\s*${identPattern(u.dataLocal)}`).test(condition) && !/\|\|/.test(condition);
+}
+
 export const skeletonOnFetchRule: Rule = {
   id: ID,
   name: 'Loading State For Non-blocking Fetches',
@@ -114,6 +144,7 @@ export const skeletonOnFetchRule: Rule = {
       .filter((u) => !readsKey(u, LOADING_KEYS))
       .filter((u) => !rendersOwnSkeleton(u, all))
       .filter((u) => !placeholderDefault(u))
+      .filter((u) => !startedByCaller(u) && !isOptionalExtra(u))
       .map((u) =>
         nodeViolation(
           u.file,

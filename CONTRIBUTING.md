@@ -103,6 +103,11 @@ Thank you for your interest in contributing to `nuxt-ui-scan`! We welcome contri
   ```bash
   node bin/nuxt-ui-scan.js .
   ```
+- After changing dependencies, `exports`, `bin` or the build, check the package as users install it:
+  ```bash
+  pnpm build && pnpm test:package
+  ```
+- The package supports Node.js 18; the unit tests need Node.js 20 or newer (Vitest 4). CI runs the unit tests on 20 and 22, and `test:package` on 18.
 
 ---
 

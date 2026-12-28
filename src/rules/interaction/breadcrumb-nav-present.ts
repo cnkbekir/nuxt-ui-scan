@@ -1,9 +1,40 @@
 import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult } from '../../types/rule.js';
+import type { ParsedFile } from '../../types/context.js';
 import { findElements, templateFiles } from '../../core/template.js';
 import { notApplicable, pass, projectViolation, result } from '../helpers.js';
 
 const ID = 'INTERACTION_004';
+
+/**
+ * A page that shows nothing because its parent draws everything: no template content, or only bare wrappers
+ * (`<div><!-- see cli.vue --></div>`). Text, a component, a slot, media or an element a script fills counts as content.
+ */
+function drawsNothing(file: ParsedFile): boolean {
+  if (!file.templateAst) return false;
+  const bare = (node: { children: unknown[] }): boolean =>
+    (node.children as any[]).every((c) => {
+      if (c.type === 3) return true; // comment
+      if (c.type === 2) return c.content.trim() === '';
+      return c.type === 1 && /^(div|span|section|main|template)$/.test(c.tag) && c.props.every((p: any) => p.type === 6 && p.name === 'class') && bare(c);
+    });
+  return bare(file.templateAst);
+}
+
+/**
+ * Levels of a page below pages/. `repo/[owner]/[repo].vue` names one thing with two parameters, so the pair is one
+ * level, unless `repo/[owner]` is a page of its own.
+ */
+function levels(path: string, pages: Set<string>): number {
+  const [, root, rest] = /^(.*?(?:^|\/)pages\/)(.+)\.vue$/.exec(path) ?? [];
+  if (!rest) return 0;
+  const parts = rest.split('/');
+  return parts.filter((part, i) => {
+    if (i === 0 || !/^\[.+\]$/.test(part) || !/^\[.+\]$/.test(parts[i - 1])) return true;
+    const parent = root + parts.slice(0, i).join('/');
+    return pages.has(`${parent}.vue`) || pages.has(`${parent}/index.vue`);
+  }).length;
+}
 
 export const breadcrumbNavPresentRule: Rule = {
   id: ID,
@@ -15,11 +46,11 @@ export const breadcrumbNavPresentRule: Rule = {
   description: 'Suggests <UBreadcrumb> when the app has nested routes (pages two or more levels deep).',
   check: (ctx: AuditContext): RuleResult => {
     // components/pages/… holds components, and sign-in steps (auth/reset/[token]) are not a place in a hierarchy.
+    const pages = new Set(ctx.vueFiles.map((f) => f.relativePath));
     const nested = ctx.vueFiles.filter(
       (f) =>
-        /(^|\/)pages\/[^/]+\/[^/]+\/.+\.vue$/.test(f.relativePath) &&
-        // A route placeholder whose parent draws everything (`<template><!-- see cli.vue --></template>`) shows no page.
-        (!f.templateAst || f.templateAst.children.some((c) => c.type === 1)) &&
+        levels(f.relativePath, pages) >= 3 &&
+        !drawsNothing(f) &&
         !/(^|\/)components\/(.+\/)?pages\/|(^|\/)pages\/(.+\/)?\(?auth\)?\//.test(f.relativePath)
     );
     if (nested.length === 0) return notApplicable(ID);

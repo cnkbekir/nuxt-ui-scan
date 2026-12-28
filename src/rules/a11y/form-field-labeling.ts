@@ -2,7 +2,7 @@ import type { AuditContext } from '../../types/context.js';
 import type { Rule, RuleResult, RuleViolation } from '../../types/rule.js';
 import { findElements, hasProp, templateFiles } from '../../core/template.js';
 import { elementViolation, result } from '../helpers.js';
-import { hasAccessibleLabel, isFormControl, labelTargets } from '../forms/shared.js';
+import { hasAccessibleLabel, isFormControl, isLabeledByCallers, labelTargets } from '../forms/shared.js';
 
 const ID = 'A11Y_003';
 
@@ -22,7 +22,7 @@ export const formFieldLabelingRule: Rule = {
       const controls = findElements(file.templateAst, (el) => isFormControl(el));
       for (const { el, ancestors } of controls) {
         if (hasProp(el, 'placeholder')) continue; // FORMS_006 owns placeholder-only controls
-        if (hasAccessibleLabel(el, ancestors, labelIds)) continue;
+        if (hasAccessibleLabel(el, ancestors, labelIds) || isLabeledByCallers(ctx, file, el, ancestors)) continue;
         violations.push(
           elementViolation(
             file,

@@ -59,18 +59,62 @@ function chainRootName(node: Node): string | undefined {
 }
 
 /**
+ * Local names that hold a Nuxt Content query: `const query = queryCollection('docs').where(…)`, or a helper that returns
+ * one (`const buildQuery = () => { let query = queryCollection('page'); …; return query }`). An awaited result is data.
+ */
+const contentQueryNames = memoize((block: ScriptBlock): Set<string> => {
+  const names = new Set<string>();
+  const ast = getScriptAst(block);
+  if (!ast || !/\bquery(Collection|Content)/.test(block.content)) return names;
+  const sources: Array<{ name: string; values: Node[] }> = [];
+  const add = (name: string, value: Node) => {
+    if (value.type === 'FunctionDeclaration' || value.type === 'FunctionExpression' || value.type === 'ArrowFunctionExpression') {
+      const returned = returnedNodes(value);
+      if (!value.async && returned.length > 0) sources.push({ name, values: returned });
+    } else sources.push({ name, values: [value] });
+  };
+  walkAst(ast, (n) => {
+    if (n.type === 'FunctionDeclaration' && n.id) add(n.id.name, n);
+    if (n.type === 'VariableDeclarator' && n.id.type === 'Identifier' && n.init) add(n.id.name, n.init);
+  });
+  // A name may build on another one: candidates = buildQuery().select('path').
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const { name, values } of sources) {
+      if (names.has(name) || !values.every((v) => isContentRoot(chainRootName(v), names))) continue;
+      names.add(name);
+      grew = true;
+    }
+  }
+  return names;
+});
+
+const isContentRoot = (root: string | undefined, names: Set<string>): boolean => root !== undefined && (LOCAL_CONTENT.test(root) || names.has(root));
+
+/** What a function returns: its expression body or the arguments of its own return statements. */
+function returnedNodes(fn: Node): Node[] {
+  const body = (fn as any).body as Node;
+  if (body.type !== 'BlockStatement') return [body];
+  const returned: Node[] = [];
+  walkAst(body, (n, ancestors) => {
+    if (n.type === 'ReturnStatement' && n.argument && !ancestors.some((a) => /Function/.test(a.type))) returned.push(n.argument);
+  });
+  return returned;
+}
+
+/**
  * Awaiting only Nuxt Content: `queryCollection(…).all()`, or `Promise.all([…])` over such queries (or literal
  * fallbacks like `locale === 'en' ? [] : queryCollection('docs_en').all()`).
  */
-function awaitsLocalContent(node: Node): boolean {
+function awaitsLocalContent(node: Node, names: Set<string>): boolean {
   const n: any = node;
   if (!n) return false;
   if (n.type === 'ArrayExpression') return true;
-  if (n.type === 'ConditionalExpression') return awaitsLocalContent(n.consequent) && awaitsLocalContent(n.alternate);
+  if (n.type === 'ConditionalExpression') return awaitsLocalContent(n.consequent, names) && awaitsLocalContent(n.alternate, names);
   if (n.type === 'CallExpression' && calleeName(n) === 'Promise.all' && n.arguments[0]?.type === 'ArrayExpression') {
-    return n.arguments[0].elements.every((e: Node | null) => e && awaitsLocalContent(e));
+    return n.arguments[0].elements.every((e: Node | null) => e && awaitsLocalContent(e, names));
   }
-  return LOCAL_CONTENT.test(chainRootName(n) ?? '');
+  return isContentRoot(chainRootName(n), names);
 }
 
 /** The handler catches its own failure (`.catch(…)` or try/catch), so useAsyncData never sets `error`. */
@@ -119,15 +163,7 @@ const SYNC_METHODS = /\.(map|filter|reduce|slice|concat|sort|flat|flatMap|find|s
 
 /** A handler that returns a call (`() => repo.all()`) may be returning a promise. */
 function returnsCall(fn: Node): boolean {
-  const returned: Node[] = [];
-  if ((fn as any).body.type !== 'BlockStatement') returned.push((fn as any).body);
-  else {
-    walkAst((fn as any).body, (n, ancestors) => {
-      if (ancestors.some((a) => /Function/.test(a.type))) return;
-      if (n.type === 'ReturnStatement' && n.argument) returned.push(n.argument);
-    });
-  }
-  return returned.some((r) => r.type === 'CallExpression' && !SYNC_METHODS.test(calleeName(r) ?? '.?'));
+  return returnedNodes(fn).some((r) => r.type === 'CallExpression' && !SYNC_METHODS.test(calleeName(r) ?? '.?'));
 }
 
 /** `queryCollection(getBlogCollection(locale))`: the call only picks which collection to read. */
@@ -150,13 +186,14 @@ export function handlerKind(u: FetchUsage): 'content' | 'memory' | 'io' | 'caugh
   const fn = u.call.arguments.find((a) => a.type === 'ArrowFunctionExpression' || a.type === 'FunctionExpression');
   if (!fn) return 'io';
   if (catchesOwnErrors(fn as Node)) return 'caught';
+  const queries = contentQueryNames(u.block);
   let content = false;
   let io = false;
   walkAst(fn as Node, (n, ancestors) => {
-    if (n.type === 'AwaitExpression' && !awaitsLocalContent(n.argument as Node)) io = true;
+    if (n.type === 'AwaitExpression' && !awaitsLocalContent(n.argument as Node, queries)) io = true;
     if (n.type === 'CallExpression') {
       const name = calleeName(n) ?? '';
-      if (LOCAL_CONTENT.test(name.split('.')[0])) content = true;
+      if (isContentRoot(name.split('.')[0], queries)) content = true;
       else if (IO_CALL.test(name) && !SYNC_GETTER.test(name) && !namesCollection(n, ancestors)) io = true;
     }
   });
